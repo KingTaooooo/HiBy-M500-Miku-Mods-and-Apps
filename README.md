@@ -62,6 +62,17 @@
 
 `01_模块与工具/` 根下的 PowerShell 脚本就是电脑端工具：`模块自检.ps1`、`自检注入矩阵.ps1`、`M500签名自检.ps1`、`M500全栈自检.ps1`、`自检灵敏度验证.ps1`、`Xposed框架重启后验证.ps1`。契约文件与自检 App 共用同一份规则。
 
+## ⬇️ 下载
+
+不用自己构建，直接取打包好的产物。每个版本都在 [Releases](https://github.com/KingTaooooo/HiBy-M500-Miku-Mods-and-Apps/releases/latest) 页，附 SHA256 校验值。
+
+| 文件 | 内容 |
+|---|---|
+| `M500-All-In-One-20261231.zip` | 全套整合包（18.1 MB）：10 个 Magisk 模块、11 个自制 App、电脑端自检工具、安装说明、SHA256 清单 |
+| `Source code (zip)` | 该版本源码快照，与仓库内容一致 |
+
+只要单个模块或 App 时，展开整合包里的 `01_Magisk模块/` 与 `02_自制App/` 取对应文件即可。整合包里的 `04_Xposed框架（第三方·按需）/` 是 Vector 与 Zygisk Next 的原样分发包，版权归上游项目。
+
 ## 📦 安装
 
 **Magisk 模块**：Magisk → 模块 → 从本地安装 → 选 zip → 重启。
