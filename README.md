@@ -1,4 +1,15 @@
-# HiBy M500 · 模块与 App（初音未来主题）
+<p align="center">
+  <img src="assets/banner.jpg" alt="HiBy M500 · 模块与 App（初音未来主题）" width="100%">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Magisk-10_modules-39C5BB?style=flat-square&labelColor=1b1b1f" alt="Magisk 模块 10 个">
+  <img src="https://img.shields.io/badge/Apps-11-39C5BB?style=flat-square&labelColor=1b1b1f" alt="自制 App 11 个">
+  <img src="https://img.shields.io/badge/Device-HiBy_M500-39C5BB?style=flat-square&labelColor=1b1b1f" alt="设备">
+  <img src="https://img.shields.io/badge/Android-14-39C5BB?style=flat-square&labelColor=1b1b1f" alt="Android 14">
+  <img src="https://img.shields.io/badge/Xposed-Vector_%2B_Zygisk_Next-39C5BB?style=flat-square&labelColor=1b1b1f" alt="Xposed 框架">
+  <img src="https://img.shields.io/badge/License-MIT-39C5BB?style=flat-square&labelColor=1b1b1f" alt="开源许可">
+</p>
 
 海贝 M500 便携播放器（`M500_MIKU_4G`，Android 14，SM6225）的**自制 Magisk 模块与自制 App 工具箱**。
 
@@ -6,9 +17,9 @@
 
 界面按初音未来（Miku）主题定制：配色、充电动画、状态栏元素。
 
-## 内容
+## 🎵 内容
 
-### Magisk 模块（10）
+### ⚙️ Magisk 模块（10）
 
 | 模块 | 版本 | 作用 |
 |---|---|---|
@@ -23,7 +34,7 @@
 | 性能调优 | v3.2 | sysfs/procfs 参数调整（调度、内存、I/O） |
 | ADB 固定端口 | v1.1 | 无线调试固定 5555 端口 |
 
-### 自制 App（11）
+### 📱 自制 App（11）
 
 **独立安装即可用（7）**
 
@@ -48,11 +59,11 @@
 
 > 框架只支持 **Vector（zygisk_vector）+ Zygisk Next**。本机 ROM 上官方 LSPosed 2.x 会 patch `linker64`，两种 dex2oat 模式必崩，**不要装**。
 
-### 电脑端工具
+### 💻 电脑端工具
 
 `01_模块与工具/` 根下的 PowerShell 脚本就是电脑端工具：`模块自检.ps1`、`自检注入矩阵.ps1`、`M500签名自检.ps1`、`M500全栈自检.ps1`、`自检灵敏度验证.ps1`、`Xposed框架重启后验证.ps1`。契约文件与自检 App 共用同一份规则。
 
-## 安装
+## 📦 安装
 
 **Magisk 模块**：Magisk → 模块 → 从本地安装 → 选 zip → 重启。
 
@@ -60,7 +71,7 @@
 
 **顺序建议**：先刷 `稳定性修复` 与 `性能调优`，再装其余模块；App 最后装，装完用 `M500 自检` 跑一遍确认全绿。
 
-## 构建
+## 🔨 构建
 
 App 走的是**无 Gradle 的手工构建链**，每个 App 目录里各有一个 `build.ps1`：
 
@@ -86,7 +97,7 @@ Compress-Archive -Path "01_模块与工具\M500熄屏断网\*" -DestinationPath 
 
 压之前把目录里的历史 `*.zip` 先挪出去，否则会连旧包一起装进去。
 
-## 签名
+## 🔐 签名
 
 所有 APK 与模块统一使用 **AOSP 公开 testkey** 签名：
 
@@ -95,7 +106,7 @@ Compress-Archive -Path "01_模块与工具\M500熄屏断网\*" -DestinationPath 
 
 私钥库（`p12`/`jks`）与自建密钥不入库。
 
-## 目录结构
+## 🗂️ 目录结构
 
 | 目录 | 内容 |
 |---|---|
@@ -106,7 +117,7 @@ Compress-Archive -Path "01_模块与工具\M500熄屏断网\*" -DestinationPath 
 
 `03_刷机备份/`、`04_固件分析/` 与各类产物（`apk`/`zip`/工具二进制）不入库，见 `.gitignore`。
 
-## 版本管理
+## 🌿 版本管理
 
 工程在 Git 下管理，每次改动留一个可回退的版本点，并自动同步到本仓库：
 
@@ -118,12 +129,12 @@ pwsh -File "版本管理\回退.ps1" 3      # 退到第 3 版
 
 回退前会先自动存档当前状态，退错了能再走回来。
 
-## 说明
+## ⚠️ 说明
 
 - 只针对海贝 M500（`M500_MIKU_4G`，Android 14）。同厂其它机型、其它 SoC 不要直接套用，尤其是 `性能调优`、`稳定性修复` 与涉及电源节点的模块。
 - 模块会改系统节点与属性，动手前先在 Magisk 里做好整机备份。
 - 音频相关结论基于本机实测（耳机直通、采样率、增益），换耳机或换固件要重新验证。
 
-## 作者
+## 👤 作者
 
 KingTaooooo
