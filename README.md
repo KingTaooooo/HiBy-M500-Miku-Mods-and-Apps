@@ -6,11 +6,14 @@
   <img src="https://img.shields.io/badge/Magisk-10_modules-39C5BB?style=flat-square&labelColor=1b1b1f" alt="Magisk 模块 10 个">
   <img src="https://img.shields.io/badge/Apps-11-39C5BB?style=flat-square&labelColor=1b1b1f" alt="自制 App 11 个">
   <img src="https://img.shields.io/badge/Android-14-39C5BB?style=flat-square&labelColor=1b1b1f" alt="Android 14">
+  <img src="https://img.shields.io/badge/Firmware-1.41G_%2F_1.50G-39C5BB?style=flat-square&labelColor=1b1b1f" alt="适用固件 1.41G / 1.50G">
   <img src="https://img.shields.io/badge/Xposed-Vector_%2B_Zygisk_Next-39C5BB?style=flat-square&labelColor=1b1b1f" alt="Xposed 框架">
   <img src="https://img.shields.io/badge/License-MIT-39C5BB?style=flat-square&labelColor=1b1b1f" alt="开源许可">
 </p>
 
 海贝 M500 便携播放器（`M500_MIKU_4G`，Android 14，SM6225）的**自制 Magisk 模块与自制 App 工具箱**。
+
+> **固件适用性：1.41G（20260826）与 1.50G（20261216）均已实测通过。** 1.50G 上是"卸载 root → 官方 OTA → 9008 取新 `init_boot` → Magisk 重打 → 刷回 → 恢复模块"走完后逐项验收的，自检 17 项全绿；模块无需改动即可继续用。
 
 官方 ROM 在这台机器上有几处长期没修的毛病：充电状态与电源节点不同步、熄屏后 WiFi 不肯断、桌面图标内存泄漏、播放时采样率被打回 48 kHz、待机耗电偏高、通话组件被裁。这个仓库把每一处都做成可装、可回退、可自检的小件：**10 个 Magisk 模块 + 11 个自制 App + 一套电脑端自检工具**，全部围绕"把这台机器调到该有的状态"。
 
@@ -62,7 +65,37 @@
 
 `01_模块与工具/` 根下的 PowerShell 脚本就是电脑端工具：`模块自检.ps1`、`自检注入矩阵.ps1`、`M500签名自检.ps1`、`M500全栈自检.ps1`、`自检灵敏度验证.ps1`、`Xposed框架重启后验证.ps1`。契约文件与自检 App 共用同一份规则。
 
-## ⬇️ 下载
+## ✅ 固件适配
+
+| 固件 | 状态 | 说明 |
+|---|---|---|
+| `1.41G`（`20260826`） | 完整支持 | 本仓库所有模块与 App 的原始适配版本 |
+| `1.50G`（`20261216`） | 完整支持 · 已实测 | 十个模块与十一个 App 全部照常工作，自检 17 项全绿；`init_boot` 与原厂 1.41G 只差 63 字节（连续一段，落在 ramdisk 数据区），Magisk patch 参数不变 |
+
+**从 1.41G 升到 1.50G 的顺序**（官方 OTA 只校验分区状态，不检查运行中的 `su`，所以必须先还原 `init_boot`）：
+
+1. 把原厂 `init_boot` 刷回，使分区恢复未 patch 状态；
+2. 按官方推送升级，升级过程约 25 分钟，重启后槽位可能切到另一侧（本次从 `_b` 切到 `_a`）；
+3. 升级后系统已无 root，用 9008（EDL，`--memory=emmc`）读出新的 `init_boot`；
+4. 用 Magisk 重新 patch（`KEEPVERITY=true KEEPFORCEENCRYPT=true PREINITDEVICE=metadata`），刷回并重启；
+5. 恢复模块，跑一次 `M500 自检` 确认全绿。
+
+**1.50G 上官方仍然没修的问题**（每一条都有实测数据，详见 [`02_报告/1.50G升级与验收报告.md`](02_报告/1.50G升级与验收报告.md)）：
+
+| 问题 | 1.50G 实测 |
+|---|---|
+| 桌面图标内存泄漏 | 仍在，切 6 首封面后 `launcher3` Graphics 48 MB → 82 MB、PSS 133 MB → 194 MB（1.41G 带修复钩子跑一整天是 126 MB） |
+| 状态栏采样率 | 仍在，播放中 `vendor.audio.hiby.hw.sample_rate` 与 `debug.m500.sr` 都是空，状态栏无采样率文本 |
+| DRE 开关被顶回 | 仍在，`Settings` 里 `setDreMode` 的顶回逻辑未移除 |
+| 耳机 44.1k 直通 | 仍在，插耳机播放时输出线程全部是 MIXER 型、`48000 Hz`、`PCM_32_BIT`，没有 DIRECT 线程 |
+| 初音充电动画不显示 | 仍在，亮屏时报 `LoopAnimImageView is an AppCompat widget that can only be used with a Theme.AppCompat theme` |
+| 电池状态抖动 | 仍在，插电后 PowerUI 每约 8 秒重复 `onBatteryChanged`，值完全没变 |
+| 待机耗电 / Doze | 仍在，熄屏进 Doze 后 `DozeService` 持 `DOZE_WAKE_LOCK 'dream:doze'`，`Suspend Blockers ref count=1`，`dmesg` 里 suspend 尝试 0 次 |
+| 唤醒源读取（新发现） | 1.50G 上 `system_suspend` 域打开 `cw2015`、`tcpm-source-psy`、`gpio_keys_hiby`、`mp2731-charger` 的 `wakeup` 节点全被 SELinux 拒绝，唤醒源枚举不完整 |
+
+> 桌面桌宠帧图：运行时按 272 dpi 取的是 `765×753`（APK 里 `hdpi` 那一档的 `232×232` 不会被加载），总量并不比 1.41G 小，所以 `桌面图片内存修复` 仍然必须留着。
+
+
 
 不用自己构建，直接取打包好的产物。每个版本都在 [Releases](https://github.com/KingTaooooo/HiBy-M500-Miku-Mods-and-Apps/releases/latest) 页，附 SHA256 校验值。
 
@@ -142,6 +175,7 @@ pwsh -File "版本管理\回退.ps1" 3      # 退到第 3 版
 ## ⚠️ 说明
 
 - 只针对海贝 M500（`M500_MIKU_4G`，Android 14）。同厂其它机型、其它 SoC 不要直接套用，尤其是 `性能调优`、`稳定性修复` 与涉及电源节点的模块。
+- 固件口径：`1.41G`（`20260826`）与 `1.50G`（`20261216`）都实测可用；其它版本的 `init_boot` 与系统组件差异未验证，换固件后请重跑自检。
 - 模块会改系统节点与属性，动手前先在 Magisk 里做好整机备份。
 - 音频相关结论基于本机实测（耳机直通、采样率、增益），换耳机或换固件要重新验证。
 
