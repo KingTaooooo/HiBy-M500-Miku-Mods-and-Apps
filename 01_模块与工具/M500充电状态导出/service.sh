@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 导出充电器物理在线状态给系统/界面层（事件驱动版 v5.4）
+# 导出充电器物理在线状态给系统/界面层（事件驱动版 v5.6）
 # 历史：
 #  v1 每 2 秒轮询；v2 事件驱动但事件先到、sysfs 后更新，读到旧值；
 #  v3 事件后等 300ms 再读，拔线那一下仍读到旧值 1；
@@ -9,11 +9,26 @@
 #     整夜待机掉电 41%（3100mAh 掉 1271mAh）。
 #  v5 改为纯事件驱动：只在 battery_status 事件后连读三次（50/150/400ms）覆盖 sysfs 落定窗口，
 #     事件之间零唤醒；兜底降到 60 秒一次。及时性不比 v4 差（首读 50ms vs 最坏 100ms），耗电可忽略。
+#  v5.5 增加 VBUS 导出（sys.m500.vbus），给电池状态防抖模块分辨满电停充与真拔线。
 # 作者：KingTaooooo
 
 TS=/sys/class/power_supply/tcpm-source-psy-7-0022/online
 CH=/sys/class/power_supply/mp2731-charger/online
 CW=/sys/class/power_supply/cw2015/status
+VB=/sys/class/power_supply/tcpm-source-psy-7-0022/voltage_now
+
+# v5.5：把适配器 VBUS 电压导出成 sys.m500.vbus（1=有 5V 供电 0=无）。
+# 满电停充时充电 IC 会关断，mp2731 的 online 与 HAL 的 plugged 会掉 0 十几秒，
+# 但适配器的 5V 一直在；真拔线 VBUS 立刻掉到 0。框架侧靠它分辨"满电停充"与"真拔线"，
+# 不再把每 55~60 秒一次的停充循环当成充电器插入、反复弹充电动画。
+vbus_refresh() {
+  vb=$(cat "$VB" 2>/dev/null)
+  if [ -n "$vb" ]; then
+    if [ "$vb" -ge 4000000 ]; then vb=1; else vb=0; fi
+    pb=$(getprop sys.m500.vbus)
+    [ "$pb" = "$vb" ] || setprop sys.m500.vbus "$vb"
+  fi
+}
 
 refresh() {
   v=$(cat "$TS" 2>/dev/null)
@@ -36,6 +51,11 @@ refresh() {
     cb=$(getprop sys.m500.batt_charging)
     [ "$cb" = "$bc" ] || setprop sys.m500.batt_charging "$bc"
   fi
+  # v5.5：把适配器 VBUS 电压也导出去（sys.m500.vbus，1=有 5V 供电 0=无）。
+  # 满电停充时充电 IC 会关断，mp2731 的 online 与 HAL 的 plugged 会掉 0 十几秒，
+  # 但适配器的 5V 一直在；真拔线 VBUS 立刻掉到 0。框架侧靠它分辨"满电停充"与"真拔线"，
+  # 不再把每 55~60 秒一次的停充循环当成插电器插入、反复弹充电动画。
+  vbus_refresh
 }
 
 refresh
@@ -69,3 +89,19 @@ while true; do
   sleep 300
   refresh
 done
+
+# 4) v5.6：插着电时每秒刷新一次 VBUS。
+#    满电停充期间 HAL 的 plugged 会掉 0 十几秒，框架侧靠 vbus 判"是不是真拔了"，
+#    而拔线当下就得把 vbus 刷成 0——只靠 battery_status 事件不够（框架侧按住 plugged 时
+#    事件本来就少）。插着电时每秒一次唤醒不影响续航；拔线后 tcpm 的 online 立刻掉 0，
+#    本循环随即退回 10 秒一次，不拖累待机。
+(
+  while true; do
+    if [ "$(cat "$TS" 2>/dev/null)" = "1" ]; then
+      vbus_refresh
+      sleep 1
+    else
+      sleep 10
+    fi
+  done
+) &

@@ -1,6 +1,6 @@
 id=m500_chgstate
 name=充电器在线状态导出
-version=v1.4
-versionCode=5
+version=v1.5
+versionCode=6
 author=KingTaooooo
-description=把充电IC真实的充电器在线状态导出为系统属性 sys.m500.chg_online，供界面层与系统判定真假插拔。纯事件驱动（battery_status 事件后 50/150/400/1200/3000ms 递增重试，读到变化即收工），事件之间零唤醒，不阻止待机休眠；v1.3：事件监听加重连——原来只起一次 logcat，它断流后事件驱动永久失效、只剩 300 秒兜底，插拔后属性最多滞后 5 分钟且不报错；现在 logcat 退出就 5 秒后重来（-T 1 只跟最近 1 秒，不重放历史事件）；自带 sepolicy.rule 放开电源节点只读，重启也不失效。
+description=把充电IC真实的充电器在线状态导出为系统属性 sys.m500.chg_online，供界面层与系统判定真假插拔。纯事件驱动（battery_status 事件后 50/150/400/1200/3000ms 递增重试，读到变化即收工），事件之间零唤醒，不阻止待机休眠；v1.3：事件监听加重连——原来只起一次 logcat，它断流后事件驱动永久失效、只剩 300 秒兜底，插拔后属性最多滞后 5 分钟且不报错；现在 logcat 退出就 5 秒后重来（-T 1 只跟最近 1 秒，不重放历史事件）；自带 sepolicy.rule 放开电源节点只读，重启也不失效。v1.4：新增导出电池充放电状态 sys.m500.batt_charging。v1.5：放行 system_server 只读 sysfs，供电池状态防抖在 HAL 唤醒时直接读取 VBUS 电压节点，拔线判定不再依赖属性刷新；service.sh 插电期间每秒刷新一次 sys.m500.vbus，拔线后降为每 10 秒，作为读不到节点时的兜底；sepolicy.rule 改为纯规则行，Magisk 不识别 # 注释，带注释会让整行规则不加载。

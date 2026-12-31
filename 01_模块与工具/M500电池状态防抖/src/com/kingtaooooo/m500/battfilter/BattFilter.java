@@ -5,6 +5,7 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
+import java.io.File;
 import java.io.FileInputStream;
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -37,6 +38,26 @@ import java.util.Map;
  *   - 真插入（物理在线、状态 CHARGING）立刻放行；
  *   - 满电停充（电量 100%、电流≈0，但 HAL 还报 USB 在线/CHARGING）= 统一改写成 FULL：
  *     界面显示"已充满"，不再每 1~2 秒在"充电中→未充电"之间翻，充电界面也就不再反复弹；
+ *   - v2.4：满电保活不再依赖电量计的瞬时状态。电量 100%、电流≈0、充电 IC 仍在线时，
+ *     即使 cw2015 这一秒报 Discharging 也继续钉住 plugged 与 status。上一版要求"电池正在充"
+ *     才保活，满电停充那一刻 cw 会短暂报 Discharging，于是放行 HAL 的 plugged=0，下一秒又
+ *     报回 2，PowerUI 把这一轮当成一次真插入，满电后每 55 秒重弹一次初音充电动画；
+ *   - v2.5：保活的"插着"判据试过改看 VBUS 电压，但 tcpm 节点的 SELinux 标签是普通 sysfs，
+ *     system_server 读不到（实测恒 -1），只能退回充电 IC 的 online；
+ *   - v2.6：改成给插电标记本身去抖，不再靠越来越多的旁证判真假。满电插着时充电驱动会周期性
+ *     把 usb 这个 power_supply 注销再注册，HAL 跟着把 plugged 报 0 约 1 秒又报回 1，
+ *     PowerUI 拿这一轮当真插入 → 每 55~60 秒弹一次初音充电动画（内核侧高频采样全程无抖动，
+ *     抖的是 HAL 上报）。现在 plugged 掉 0 先按住 2.5 秒，中途回来就整段吞掉，界面无闪动；
+ *     真拔线持续为 0，2.5 秒后照常认账，不会重演"拔了还显示充电"；
+ *   - v2.7：找出 v2.6 仍漏弹的原因——"假插电"分支（HAL 说插着但物理判据说没插、电池在放电、
+ *     没有充电电流）在满电停充时全部成立，这不是假插电而是正常停充，2 秒后它把插电标记清掉，
+ *     next 一次 HAL 报回就变成一次"真插入"，动画照样弹。所以满电归一不再伪造插电标记、
+ *     只改电池状态，且只在"去抖后仍认定插着"时生效；物理判据一次读失败也不再永久改信属性，
+ *     每 30 秒重试 sysfs；
+ *   - v2.8：靠 m500_chgstate 把适配器 VBUS 电压导出成 sys.m500.vbus（system_server 读不到
+ *     tcpm 的 sysfs），按住逻辑改由它定性：VBUS 还在说明充电器没拔，按住的窗口给到 30 秒
+ *     （满电停充时 HAL 报 0 能持续十几秒）；VBUS 已经没了就是真拔线，立刻认账。
+ *     属性都读不到时退回 2.5 秒兜底窗口，不冒险。
  *   - 判据全都读不到 = 完全交回原生逻辑，不冒险。
  * 另外把"语义字段完全没变"的电池广播合并掉：HAL 电流档位每 1~2 秒抖一次，
  * 原生会为此反复发 ACTION_BATTERY_CHANGED，是系统界面反复回到电池回调的源头。
@@ -73,6 +94,29 @@ public class BattFilter implements IXposedHookLoadPackage {
     private static final long FAKE_ON_CONFIRM_MS = 2000L;
     /** 判"假断电"要连续成立的时长（毫秒） */
     private static final long FAKE_OFF_CONFIRM_MS = 1000L;
+    /**
+     * "插电标记掉 0"要连续成立的时长（毫秒）：这台机器的充电驱动会周期性把 usb 这个
+     * power_supply 注销再注册，HAL 因此把 plugged 报成 0 约 1 秒，随后又报回 1。
+     * 真拔线时 HAL 报 0 会一直持续，所以掉 0 先按住，超过这个窗口还没回来才认账。
+     */
+    private static final long PULL_OFF_CONFIRM_MS = 2500L;
+    /**
+     * 适配器 VBUS 供电状态（由 m500_chgstate 模块从 tcpm 的 voltage_now 导出）：
+     * 1 = 5V 还在（充电器插着），0 = 已拔，读不到为空。
+     * 满电停充时充电 IC 会关断、HAL 的 plugged 掉 0 长达十几秒，但适配器的 5V 一直在；
+     * 真拔线 VBUS 立刻掉 0。这是唯一能把这二者分开的信号。
+     */
+    private static final String PROP_VBUS = "sys.m500.vbus";
+    /** VBUS 电压节点（微伏）：插着约 5V，拔掉是 0；门槛取 4V */
+    private static final String[] VBUS_PATHS = {
+            "/sys/class/power_supply/tcpm-source-psy-7-0022/voltage_now",
+            "/sys/class/power_supply/usb/voltage_now"
+    };
+    private static final long VBUS_MIN_UV = 4000000L;
+    /** VBUS 还在时允许按住 plugged 的时长（毫秒）：充电器没拔就不该显示"没在充电" */
+    private static final long VBUS_HOLD_MS = 30000L;
+    private static volatile boolean lastPlugUsb = false;
+    private static volatile long plugOffStart = 0L;
     private static volatile long fakeOnStart = 0L;
     private static long nStatus = 0L;
     private static volatile long fakeOffStart = 0L;
@@ -94,6 +138,8 @@ public class BattFilter implements IXposedHookLoadPackage {
 
     /** 0=未探测 1=sysfs 可读 -1=sysfs 不可读 */
     private static volatile int sysfsState = 0;
+    /** v2.7：sysfs 判据偶发读失败不再永久放弃，每 30 秒重试一次 */
+    private static volatile long lastSysfsRetryAt = 0L;
     /** 归一化后对外的插电类型 */
     private static volatile int lastPlug = 0;
     private static volatile int lastOnline = -1;
@@ -104,7 +150,7 @@ public class BattFilter implements IXposedHookLoadPackage {
     private static volatile long cfgAt = 0L;
 
     private static volatile String lastSig = null;
-    private static long nFakeOff = 0, nFakeOn = 0, nDedupe = 0, nCalls = 0, nUpd = 0, nFull = 0;
+    private static long nFakeOff = 0, nFakeOn = 0, nDedupe = 0, nCalls = 0, nUpd = 0, nFull = 0, nHold = 0;
     private static long lastStatAt = 0L;
 
     private static final Map<String, Field> FIELDS = new HashMap<String, Field>();
@@ -116,7 +162,7 @@ public class BattFilter implements IXposedHookLoadPackage {
         }
         try {
             Class<?> bs = Class.forName("com.android.server.BatteryService", false, lp.classLoader);
-            XposedBridge.log(TAG + "v2.3 hooked: " + bs.getName() + "（配置走 persist.m500.battfilter）");
+            XposedBridge.log(TAG + "v2.9 hooked: " + bs.getName() + "（配置走 persist.m500.battfilter）");
             probeSysfs();
 
             Class<?> hiClass = Class.forName("android.hardware.health.HealthInfo", false, lp.classLoader);
@@ -208,13 +254,45 @@ public class BattFilter implements IXposedHookLoadPackage {
         boolean curChg = cur >= CHARGE_MIN_UA;
         long now = System.currentTimeMillis();
 
+        // ---- v2.6：插电标记掉 0 去抖 ----
+        // 满电插着充电器时，这台机器的充电驱动会周期性把名为 usb 的 power_supply 注销再注册，
+        // HAL 就跟着把 plugged 报成 0（同一时刻 mp2731-charger/online 与 cw2015/status 全程不变，
+        // 高频采样证实内核侧无抖动），一两秒后又报回 1，PowerUI 把这一轮当成真插入，
+        // 于是每 55~60 秒重弹一次初音充电动画。真拔线时 HAL 报 0 会一直持续下去。
+        // 所以掉 0 先按住，连续够 PULL_OFF_CONFIRM_MS 仍为 0 才认账；中途报回 1 就整段吞掉，
+        // 界面看不到任何闪动，拔线最多晚 PULL_OFF_CONFIRM_MS 显示"没在充电"。
+        boolean usbOn = getBool(hi, "chargerUsbOnline");
+        if (usbOn) {
+            lastPlugUsb = true;
+            plugOffStart = 0L;
+        } else if (lastPlugUsb) {
+            if (plugOffStart == 0L) {
+                plugOffStart = now;
+            }
+            int vbus = readVbus();
+            // v2.8：VBUS 还在 = 充电器没拔，按住的时间给足（满电停充时 HAL 会报 0 十几秒）；
+            // VBUS 已经没了 = 真拔线，立刻认账，界面不必等；都读不到才用 2.5 秒兜底窗口。
+            long holdMs = (vbus == 1) ? VBUS_HOLD_MS : PULL_OFF_CONFIRM_MS;
+            if (vbus != 0 && now - plugOffStart < holdMs) {
+                setBool(hi, "chargerUsbOnline", true);
+                if (status == STATUS_DISCHARGING || status == STATUS_NOT_CHARGING) {
+                    setInt(hi, "batteryStatus",
+                            getInt(hi, "batteryLevel") >= 100 ? STATUS_FULL : STATUS_CHARGING);
+                }
+                nHold++;
+                logDetail("插电标记闪断已按住（vbus=" + vbus + "）", hi, 0, on, status, nHold);
+                return;
+            }
+            lastPlugUsb = false;
+        }
+
         // 满电停充归一（沿用 v1.6）：插着电到 100% 后 HAL 在 CHARGING/DISCHARGING 之间来回翻，
         // 充电界面跟着闪。统一成"已充满"。
-        if (battChg && fullStopped(hi)) {
+        // v2.7：只改电池状态，不再伪造插电标记（插电标记一律交给上面的 2.5 秒去抖），
+        // 并且只在"插电标记仍被认定为插着"时归一：真拔线时去抖窗口一过 lastPlugUsb 就为 false，
+        // 这里随之失效，不会重演"拔了还显示充电"。
+        if (fullStopped(hi) && lastPlugUsb) {
             setInt(hi, "batteryStatus", STATUS_FULL);
-            if (!anyOnline) {
-                setBool(hi, "chargerUsbOnline", true);
-            }
             nFull++;
             logDetail("满电停充归一到已充满（原 status=" + status + "）", hi, 0, on, STATUS_FULL, nFull);
             return;
@@ -427,6 +505,45 @@ public class BattFilter implements IXposedHookLoadPackage {
                     + "（当前 " + getProp(PROP_ONLINE) + "）");
         }
     }
+    /**
+     * 适配器还在不在供 5V：直接读 tcpm-source-psy 的 VBUS 电压。
+     * 1 = 5V 还在，0 = 已拔，-1 = 读不到（再退回 m500_chgstate 导出的属性）。
+     * v2.9：拔线后设备会很快挂起，用户态的轮询循环在挂起期间不计时，
+     * 属性最多晚三十多秒才刷成 0；而拔线时 BatteryService 的 update 是立刻被 HAL 叫醒的，
+     * 所以必须在这里自己读电压，不能靠属性。为此 m500_chgstate 的 sepolicy 放了
+     * system_server 对 sysfs 的只读权限（该节点的标签是普通 sysfs）。
+     */
+    private static int readVbus() {
+        for (String p : VBUS_PATHS) {
+            FileInputStream in = null;
+            try {
+                in = new FileInputStream(p);
+                byte[] buf = new byte[24];
+                int n = in.read(buf);
+                if (n > 0) {
+                    long uv = Long.parseLong(new String(buf, 0, n).trim());
+                    return (uv >= VBUS_MIN_UV) ? 1 : 0;
+                }
+            } catch (Throwable ignored) {
+                // 试下一个节点
+            } finally {
+                if (in != null) {
+                    try {
+                        in.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
+        String p = getProp(PROP_VBUS);
+        if ("1".equals(p)) {
+            return 1;
+        }
+        if ("0".equals(p)) {
+            return 0;
+        }
+        return -1;
+    }
 
     private static int readSysfs() {
         for (String p : ONLINE_PATHS) {
@@ -521,8 +638,15 @@ public class BattFilter implements IXposedHookLoadPackage {
         int v = -1;
         if (sysfsState != -1) {
             v = readSysfs();
-            if (v < 0 && sysfsState == 1) {
+            if (v < 0) {
                 sysfsState = -1;
+            }
+        } else if (now - lastSysfsRetryAt >= 30000L) {
+            // v2.7：一次读失败就永久改信属性，会让物理判据长期不可用（属性本身也会抖）。
+            lastSysfsRetryAt = now;
+            v = readSysfs();
+            if (v >= 0) {
+                sysfsState = 1;
             }
         }
         if (v < 0) {
