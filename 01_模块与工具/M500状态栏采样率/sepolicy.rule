@@ -1,0 +1,3 @@
+allow magisk vendor_sysfs_graphics file { read open getattr }
+allow magisk sysfs_switch file { read open getattr }
+allow magisk sysfs_batteryinfo file { read open getattr }

@@ -1,0 +1,64 @@
+# 只跟踪源码、脚本、文档、契约；产物与大件不进版本库
+# ---------------------------------------------------------------
+# 构建产物
+*.apk
+*.idsig
+*.aab
+*.dex
+*.class
+*.o
+*.so
+*.jar
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+*.7z.exe
+
+# 固件与刷机备份（体积大、不可再生地占据历史）
+03_刷机备份/
+04_固件分析/
+lib_backup_*/
+*.img
+*.bin
+*.mbn
+*.elf
+*.hex
+*.qcn
+
+# 分享包（每次都是重新组装的产物，源码在工程里）
+M500全套分享包*/
+M500模块与App分享包*/
+
+# 签名密钥（公开 testkey 也不入库，避免误带）
+签名密钥/*.pk8
+*.p12
+*.jks
+*.keystore
+
+# 自检与运行日志（报告留 md，原始数据不留）
+*.log
+*.dump
+*.trace
+*.hprof
+自检报告/*.csv
+*.state
+*.lock
+*.pid
+
+# 编辑器与系统垃圾
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# 临时目录
+tmp/
+temp/
+_backup/
+_backups/
+*.bak
+*.orig
+~$*

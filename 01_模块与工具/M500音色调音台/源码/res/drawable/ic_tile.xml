@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 通知栏磁贴图标：单色推子三条，颜色由系统按磁贴状态染色 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,5h18v1.6h-18z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,11.2h18v1.6h-18z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,17.4h18v1.6h-18z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15.2,3.4h3.2v4.8h-3.2z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6.6,9.6h3.2v4.8h-3.2z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12.4,15.8h3.2v4.8h-3.2z" />
+</vector>

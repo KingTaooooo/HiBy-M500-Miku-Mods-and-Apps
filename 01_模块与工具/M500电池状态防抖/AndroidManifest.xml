@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.kingtaooooo.m500.battfilter"
+    android:versionCode="14"
+    android:versionName="2.3">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <application android:label="电池状态防抖" android:hasCode="true">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="在电池状态的源头按充电 IC 的实际供电判断插拔真假，假断电不再发、假插入不再报；满电停充时统一归成已充满，不再在充电中与未充电之间每秒翻转，充电动画与充电界面不反复重播，也不需要重启系统界面。作者 KingTaooooo" />
+        <meta-data android:name="xposedminversion" android:value="93" />
+        <meta-data android:name="xposedscope" android:value="system" />
+    </application>
+</manifest>
+
+
+

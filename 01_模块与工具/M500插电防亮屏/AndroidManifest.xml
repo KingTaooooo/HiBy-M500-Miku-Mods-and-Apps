@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.kingtaooooo.m500.nowakeonplug"
+    android:versionCode="5"
+    android:versionName="1.4">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <application android:label="充电抖动防唤醒" android:hasCode="true">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="固件在充电中误报插拔会让屏幕突然亮起并常亮；本模块按物理供电状态判断，只在真插入 3 秒内放行一次唤醒，其余全部拦掉。作者 KingTaooooo" />
+        <meta-data android:name="xposedminversion" android:value="93" />
+        <meta-data android:name="xposedscope" android:value="system" />
+    </application>
+</manifest>

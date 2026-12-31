@@ -1,0 +1,6 @@
+# Magisk 开机自动注入的 SELinux 规则（模块根目录放 sepolicy.rule 即自动生效）
+# 原因：M500 的背光节点 label 是 vendor_sysfs_graphics，Magisk 域默认被拒读，
+#   service.sh 里靠它判断亮灭屏，读不到就会把亮屏当熄屏。原来靠运行期 magiskpolicy --live，
+#   一重启策略就回到默认，模块随即失效（实测 reboot 后 cat brightness: Permission denied）。
+# 只放只读权限，不涉写入。
+allow magisk vendor_sysfs_graphics file { read open getattr }

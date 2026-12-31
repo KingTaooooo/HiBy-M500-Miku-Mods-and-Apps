@@ -1,0 +1,6 @@
+id=m500_audio_rate
+name=M500 播放采样率采集
+version=v1.10
+versionCode=10
+author=KingTaooooo
+description=后台读取音频输出通道的真实采样率与通道类型，写入 debug.m500.sr / debug.m500.srthread / debug.m500.srmode（direct 直通、mixer 混音），并把采样率写入海贝厂商属性 vendor.audio.hiby.hw.sample_rate，由系统自带的 SamplingText 控件在桌面与锁屏状态栏原生显示（无需 LSPosed 模块）。播放中 3 秒、空闲 6 秒采样一次；熄屏靠常驻屏幕事件监听器即时唤醒，不做周期唤醒。v1.6：自带 sepolicy.rule 放开背光只读，读不到时退回 PowerManager 状态判断，两路都失败按灭屏处理，不会再整夜空转。只读音频状态，不改任何音频参数。v1.8：单实例锁再加一层兜底——pid 文件被覆盖或写失败时查不到活实例会再起一份，两份同时写采样率属性；现在 pid 校验不通过时再扫 /proc，存在任何本模块 service.sh 实例就退出。v1.7：MODDIR 改用 ${0%/*}，不再硬编码模块路径。 v1.10：单实例判据改为"命令行整串完全相等"（只认 sh <绝对路径> 这一种形态），并删掉 cwd 兜底——实测 v1.9 的尾部正则加 cwd 兜底会把启动层 `sh -c cd … && setsid sh /路径/service.sh &` 这个包装进程当成已有实例，开机后新实例直接退出，模块目录与日志都像正常、采样其实早已停摆；注意 awk 里还必须排除自家命令替换子 shell（PPID = 本进程）：`_hit=$(ps|awk)` 那个子 shell 的命令行与守护进程一字不差，不排除就会被当成"已有实例"，开机直接 exit。现已实测开机自起，重复启动仍严格只留一份。

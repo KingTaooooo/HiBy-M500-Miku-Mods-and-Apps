@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.kingtaooooo.m500lmem"
+    android:versionCode="3"
+    android:versionName="2.2">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <application android:label="桌面图片内存修复" android:allowBackup="false">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription"
+            android:value="桌面小部件每次刷封面都塞进一张 1000×1000 大图且不回收；本模块在桌面、海贝音乐、小组件进程把超过阈值的大图缩到 256 并回收原图，覆盖 Parcel 反序列化、解码器、ImageView、RemoteViews 等入口。作者 KingTaooooo" />
+        <meta-data android:name="xposedminversion" android:value="82" />
+    </application>
+</manifest>

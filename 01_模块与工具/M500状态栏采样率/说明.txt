@@ -1,0 +1,62 @@
+M500 状态栏采样率（纯原生方案 v1.3）
+作者：KingTaooooo   适用：星海贝 M500（Android 14，已 root + Magisk）
+
+一、结论先说：现在只需要一个 Magisk 模块，LSPosed 模块已经不需要了
+海贝官方 SystemUI 里本来就有一个采样率控件
+  com.android.systemui.statusbar.hibybar.SamplingText
+它写在 res/layout/system_icons.xml 里，位置夹在「信号图标簇 StatusIconContainer」和
+「电池 BatteryMeterView」之间（左右各 3dp padding）。桌面那条栏和锁屏那条栏里各有一个实例。
+它显示的内容来自厂商属性 vendor.audio.hiby.hw.sample_rate（单位 Hz，如 44100），
+但这个属性在本固件里没有任何进程去写，所以官方控件常年是空的。
+
+本模块就是把真实采样率写进这个属性，让官方控件自己显示出来：
+桌面、锁屏、深浅色、字号、对齐、动画全部由海贝原生代码负责，观感与厂商自带显示完全一致。
+
+二、交付物
+1. M500播放采样率采集v1.3.zip —— Magisk 模块，唯一需要安装的东西。
+   后台每 3 秒读一次 AudioFlinger（没播放时 6 秒一次，熄屏直接跳过），写这些属性：
+     debug.m500.sr        例 44.1k / 48k / 96k（模块自己的调试用）
+     debug.m500.srthread  例 AudioOut_85
+     debug.m500.srmode    direct（直通）/ mixer（混音）
+     vendor.audio.hiby.hw.sample_rate   例 44100（给官方控件显示用，只能 resetprop 写）
+   只读音频状态，不改任何音频参数。
+2. 旧的 LSPosed 自绘方案已退役并删除：原 v1.8 / v1.9 / v2.0 的安装包已清理，源码仍保留在
+   源码\app\com\kingtaooooo\m500rate\。不要再编译安装，它会去隐藏官方控件、自己再画一个字，
+   反而打乱原生布局。
+
+三、安装 / 升级
+1. Magisk → 模块 → 从本地安装 → 选 M500播放采样率采集v1.3.zip → 重启。
+   已经装过 v1.2 的可以直接覆盖，重启生效。
+2. 不要装、也不要启用「M500状态栏采样率」这个 LSPosed 模块（本机已卸载）。
+3. 打开任意播放器放歌，状态栏就会出现官方字号的 44.1K / 48K / 96K。
+
+四、显示规则（全部由官方控件决定，实测确认）
+- 位置：信号图标簇右侧、电池左侧；文字出现时图标簇会整体左移它的宽度（约 62px），
+  这是官方 LinearLayout 的正常占位行为，不是错位。
+- 格式：44100→44.1K，48000→48K，96000→96K，88200→88.2K，22050→22K，192000→192K
+  （能被 1000 整除取整数；否则能被 100 整除取一位小数；其余截断取整）。
+- 深浅色：白底页面自动转深灰，和旁边图标同色；深色页面纯白。
+- 实时性：桌面与锁屏都能实时增删。锁屏上开始播放会直接出现，不需要重新锁屏；
+  暂停后属性被清空，文字消失、图标簇右移复位。
+- 没有播放时文字自动消失，不会常驻。
+
+五、验证方法（电脑上执行）
+  adb shell "su -M -c 'getprop vendor.audio.hiby.hw.sample_rate'"   看原始 Hz（要带 su，shell 域读不到）
+  adb shell su -c "getprop debug.m500.sr; getprop debug.m500.srmode"
+  adb shell "dumpsys media.audio_flinger | grep -A8 'type 1 (DIRECT)'"
+  真直通：type 1 (DIRECT) + 44100 Hz + Output devices 0x4 (WIRED_HEADSET) + Standby: no
+想手动试格式：adb shell su -c "resetprop vendor.audio.hiby.hw.sample_rate 96000"，看完再
+  adb shell su -c "resetprop --delete vendor.audio.hiby.hw.sample_rate"（不删会被脚本下次覆盖）。
+
+六、卸载
+1. Magisk 里删除「M500 播放采样率采集」模块，重启。
+   卸载脚本会删掉 vendor.audio.hiby.hw.sample_rate 并清空 debug.m500.*，状态栏回到官方空白状态。
+2. OTA 升级前必须先按老规矩恢复未 root 状态。
+
+七、已知边界
+- 直通通道是独占的：后台有网易云、抖音同时在出声时，海贝音乐开不起直通，显示的是混音，属正常。
+- 下拉通知面板里的迷你状态栏不显示（官方布局里没放这个控件）。
+- 官方控件不可点击，所以旧版那个「点一下看直通/混音/线程名」的中文 Toast 没有了；
+  需要看这些细节就执行上面的 getprop。
+- 源码在 源码\ 下：service.sh、module.prop、uninstall.sh；旧的 LSPosed 方案源码在
+  源码\app\com\kingtaooooo\m500rate\Hook.java（不参与现在的方案）。

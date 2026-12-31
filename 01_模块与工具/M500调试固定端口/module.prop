@@ -1,0 +1,6 @@
+id=m500_adbtcp
+name=ADB 固定端口
+version=v1.1
+versionCode=2
+author=KingTaooooo
+description=让 adbd 开机监听 TCP 5555（不依赖开发者选项里的无线调试），并常驻自愈：60 秒轻量自检，属性被改成 -1、adbd 被重启或回收、端口只在 USB 上听，都会自动补回 5555 并记一行日志；正常时零写盘零 logcat。局域网内仍需 RSA 授权才能操作，不用时可 setprop service.adb.tcp.port -1 关闭。

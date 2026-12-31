@@ -1,0 +1,58 @@
+﻿M500 稳定性修复 v1.2
+作者：KingTaooooo
+
+注意：本文件描述的是模块当前实际行为，改代码必须同步改这里。
+
+一、这是干什么的
+三项互相独立的运行时修复，全部只在开机时执行一次，不改任何系统分区文件、不改官方应用本体，卸载即全部还原。
+
+1. 系统更新反复崩溃（com.hiby.update）
+   现象：三天内记录 836 次崩溃，后台耗电，偶尔弹“应用已停止”。
+   原因：开机后用户还没解锁时收到网络变化广播就去读凭据加密存储里的配置，抛异常；被自带崩溃捕获拉起后又收到广播，再次崩溃。
+   处理：把它的 RUN_IN_BACKGROUND 与 RUN_ANY_IN_BACKGROUND 都设为 ignore，并 force-stop 当前进程。联网查更新改由你手动打开该应用时进行。
+
+2. 抖音后台执行超时（com.ss.android.ugc.aweme）
+   现象：两天内 56 次 ANR，全部集中在后台（前台使用不受影响，前台 ANR 才会弹对话框）。
+   原因：账号同步服务在后台连续执行超过系统 200 秒上限。
+   处理：把它的 RUN_ANY_IN_BACKGROUND 设为 ignore（RUN_IN_BACKGROUND 是 legacy 项，对 targetSdk>=28 的第三方应用已不生效，设了读回仍是 default，所以两个都设、只认后者）。
+   影响边界：这是“禁止后台运行”，不是“只限后台广播”。设了之后抖音在后台既不跑同步也不再靠隐式广播被拉起；前台刷视频、正在进行的播放不受影响。
+   **本项默认关闭（anr=0），原因见「二、开关」里的互斥说明。**
+
+3. 相机 HAL 自杀
+   现象：第三方相机报“无法打开相机 0”，之后相机在所有应用里都不可用，直到重启。
+   原因：多个相机应用交替抢占，HAL 关闭超时，连续恢复失败后主动 abort。
+   处理：开机读 init.svc.vendor.camera-provider-2-4，不在 running 就 ctl.start 拉起，3 秒读回仍不行就 ctl.restart 重启服务，再读回并写进状态文件。
+   真正要避免的是同时装多个相机应用来回切换。
+
+二、开关
+配置文件：/data/local/tmp/m500stab.cfg（首次开机自动生成）
+  ota=1      系统更新修复                默认开
+  anr=0      抖音后台限制                默认关
+  camera=1   相机服务守护                默认开
+改成 0 即关闭该项；service.sh 只在开机时读一次，所以改完要等下次开机才生效。
+
+为什么 anr 默认关：抖音同时出现在 m500_powerkeeper 的保活白名单里（service.sh 的 WHITELIST 硬编码，含抖音、海贝音乐、网易云、QQ音乐、酷狗、喜马拉雅、B站、腾讯视频、爱奇艺、优酷）。
+两个模块的意图正好相反——powerkeeper 要它一直活在后台，本项要禁止它后台运行。同时生效会互相拆台：一个设 ignore、一个自愈回 allow，日志各说各话。
+所以本模块带冲突检测：开机时先读 powerkeeper 的白名单（有 /data/local/tmp/pk.conf 就读它，没有就用 powerkeeper 脚本里的 WHITELIST），**目标包在名单里就跳过本项**，状态里记 skip_whitelist，并在日志里说明。
+也就是说：anr=1 且抖音仍在白名单里时，本项同样不会执行——这是设计如此，不是失效。
+
+真要用抖音 ANR 修复，两步：
+  1) 把 com.ss.android.ugc.aweme 从 m500_powerkeeper 的 WHITELIST 里去掉（或写进 pk.conf 覆盖）
+  2) /data/local/tmp/m500stab.cfg 里 anr=1，重启
+代价：抖音不再被保活，后台任务更容易被系统回收（后台下载/后台播放可能中断）。反之维持现状就是保活优先、不压 ANR。
+
+三、状态文件
+/data/local/tmp/m500stab.state，每次开机写一次，字段：
+  boot_ok=1              开机等待流程走完
+  ota_sw / ota_op        开关值 / 实际结果（ignore 生效、skip_whitelist 跳过、failed 设不进去）
+  anr_sw / anr_op        同上（anr_op=none 表示开关关着没执行）
+  camera_sw / camera     开关值 / provider 最终状态（running 等）
+  whitelist_src          白名单来源（pk.conf 或内建）
+  updated                写入时间
+自检就靠这个文件对账“到底做没做成”，不看日志猜。
+
+四、日志
+/data/local/tmp/m500stab.log 每次开机追加本次执行了什么、读回了什么。设完一律读回再写日志，不写“已设置”这种空话。
+
+五、卸载
+在 Magisk 里删除本模块即可。uninstall.sh 会把三项设置（两个包的 appop、相机服务状态不动）恢复为系统默认 default，不留残余；cfg / state / log 三个临时文件一并删除。

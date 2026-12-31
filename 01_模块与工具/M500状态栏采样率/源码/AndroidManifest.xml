@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.kingtaooooo.m500rate"
+    android:versionCode="21"
+    android:versionName="2.1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <application android:label="M500状态栏采样率" android:allowBackup="false">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription"
+            android:value="桌面用海贝官方控件显示采样率，本模块只负责锁屏那条，官方格式（44.1K/48K），位置与颜色逐帧跟随旁边图标（v2.1）" />
+        <meta-data android:name="xposedminversion" android:value="82" />
+    </application>
+</manifest>

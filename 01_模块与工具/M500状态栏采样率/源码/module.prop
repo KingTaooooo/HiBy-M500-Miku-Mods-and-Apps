@@ -1,0 +1,6 @@
+id=m500_audio_rate
+name=M500 播放采样率采集
+version=1.5
+versionCode=5
+author=KingTaooooo
+description=后台读取音频输出通道的真实采样率与通道类型，写入 debug.m500.sr / debug.m500.srthread / debug.m500.srmode（direct 直通、mixer 混音），并把采样率写入海贝厂商属性 vendor.audio.hiby.hw.sample_rate，由系统自带的 SamplingText 控件在桌面与锁屏状态栏原生显示（无需 LSPosed 模块）。播放中 3 秒、空闲 6 秒采样一次；熄屏靠一个常驻的屏幕事件监听器即时唤醒，不做周期唤醒、不残留多余进程。只读音频状态，不做任何音频改动。

@@ -1,0 +1,16 @@
+签名密钥（自用，勿外传）
+
+m500.p12
+  类型：PKCS12
+  别名：m500
+  库口令：123456
+  密钥口令：123456
+  主体：CN=KingTaooooo, OU=M500, O=KingTaooooo, C=CN
+
+用途：给 M500 上自制的 APK（回到直通、状态栏采样率等）签名。
+好处：同一个密钥签名，升级时直接 adb install -r 覆盖安装，
+不会因为签名变化被系统要求卸载重装，也不会让 LSPosed 丢模块启用状态。
+
+apksigner 用法示例：
+  apksigner sign --ks m500.p12 --ks-pass pass:123456 --key-pass pass:123456 ^
+    --ks-key-alias m500 --min-sdk-version 26 --out 输出.apk 输入.apk

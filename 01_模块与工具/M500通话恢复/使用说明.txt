@@ -1,0 +1,44 @@
+﻿M500 通话功能恢复模块 v1.1（作者：KingTaooooo）
+
+【做什么】
+星海贝 M500 的 1.41G 固件里，官方把 Telecom 中「来电通知界面」这条链路裁掉了：
+InCallController.onCallAdded 里原本会调用 bindToServices 把通话交给 InCallService，
+1.41 把这句调用删了，方法体仍留在原处但没人调用，于是来电只会卡在 NEW 状态，
+既不响铃也不显示界面。Ringer 响铃类其实一直还在，只是没人触发。
+
+本模块把 1.20（4G 版）原厂固件中的 Telecom.apk 覆盖到
+/system/priv-app/Telecom/Telecom.apk，那句调用和整条 Ringer 链路就回来了。
+
+【范围】
+只覆盖这一个文件。不删任何预装应用，不改音频配置（direct_pcm 直通、audio_policy 全部保持原样），
+不动分区、不碰 AVB，dm-verity 保持官方状态。
+
+已核对：模块内 apk 与原机 1.41 的 Telecom.apk 包名相同、versionCode/versionName 相同（34 / 14）、
+签名相同（证书 SHA-256 c8a2e9bc…92ab8），因此系统 privapp 权限白名单继续有效，替换不会被签名校验拒绝。
+两者文件不同（2,170,253B vs 2,137,485B），差异就是那句被裁掉的调用及其相关代码。
+
+【会不会影响系统】
+对分区的影响：无。Telecom 在 /system/priv-app 下，Magisk 用 overlay 挂在系统分区之上，
+真实分区一个字节都没改；OTA 时把模块删掉就回到原厂文件。
+
+【怎么用】
+1. 在 Magisk App → 模块 → 从本地安装 → 选中分享包里的
+   「通话恢复v1.1（可选·默认禁用）.zip」
+   （命令行方式等价：把该 zip push 到 /data/local/tmp/ 后
+     adb shell su -c "magisk --install-module /data/local/tmp/通话恢复v1.1（可选·默认禁用）.zip"）
+2. 装完确认 Magisk 模块列表里本模块是**启用**状态（本包默认是禁用的，要手动开）。
+3. 重启手机（Magisk 在开机时挂载覆盖，必须重启才生效）。
+4. 装一个通话界面 App 并设为默认拨号应用。实测 Google 电话（com.google.android.dialer）
+   可用：它会以 InCallService 身份被绑定，来电时显示原生接听界面。
+   注意：只装 App 不设默认拨号器不会出界面。
+
+【怎么回滚 / 临时关掉】
+- 临时关：Magisk 里关掉本模块的开关，重启，即回到官方表现（模块仍留着，随时再开）。
+- 彻底删：删除 /data/adb/modules/m500_telecom_restore 目录后重启，立即回到官方 1.41 表现
+  （没有响铃、没有通话界面）。
+
+【注意】
+- 本模块默认禁用，因为它会替换系统通话组件，属于高风险可选件；只有来电真的不响铃/不出界面才需要它。
+- 系统 OTA 升级后本模块仍会继续覆盖新固件的 Telecom。若新固件跨了大版本，
+  建议升级前先禁用本模块，升完确认是否还需要重新应用（大概率不再需要，官方可能已修复该裁剪）。
+- 启用后如果来电仍不响铃，先确认默认拨号应用已设置、且没有别的模块在同时改 Telecom。
