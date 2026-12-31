@@ -21,3 +21,9 @@ if ([string]::IsNullOrWhiteSpace($说明)) {
 $n    = (& $git rev-list --count HEAD).Trim()
 $last = (& $git log -1 --pretty=format:"%h  %s").Trim()
 "已存档：第 $n 版   $last"
+
+# 存档成功后顺带同步云端；没网或失败只提示，不影响存档结果
+$sync = Join-Path $PSScriptRoot "同步.ps1"
+if (Test-Path $sync) {
+    & $sync
+}
