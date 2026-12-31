@@ -12,7 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * M500 电池状态防抖 v2.3
+ * M500 电池状态防抖 v3.1
  * 作用域：系统框架（system_server 里的 com.android.server.BatteryService）
  *
  * 要解决的问题：这台机器的充电 IC 在低电流 / 接近满电时会短暂丢掉 online，
@@ -62,6 +62,10 @@ import java.util.Map;
  *     v2.8 的 30 秒按住上限一到就放行，系统把它当成刚插上、动画再弹一次。现在按住上限提到
  *     15 分钟（正常拔线 tcpm 电压百毫秒内掉 0，下一次 update 立刻放行，不影响拔线灵敏度），
  *     并新增"满电插着就钉死"：电量 100%、电流≈0、VBUS 在时，无论 HAL 这一帧报什么都不变量。
+ *   - v3.1：钉死条件去掉"电流≈0"。实测满电后充电 IC 在停充与补电之间循环，补电那一段
+ *     HAL 报 CHARGING、电流超过 100mA，v3.0 的条件整段放行，status 每轮在 5 与 2 之间
+ *     翻约 40 秒，初音充电动画跟着重播（18:28:48~18:29:28 一次 41 秒，vbus 全程为 1）。
+ *     电量 100% 时"充电中"没有信息价值，只要充电器还在就一律按已充满处理。
  *   - 判据全都读不到 = 完全交回原生逻辑，不冒险。
  * 另外把"语义字段完全没变"的电池广播合并掉：HAL 电流档位每 1~2 秒抖一次，
  * 原生会为此反复发 ACTION_BATTERY_CHANGED，是系统界面反复回到电池回调的源头。
@@ -170,7 +174,7 @@ public class BattFilter implements IXposedHookLoadPackage {
         }
         try {
             Class<?> bs = Class.forName("com.android.server.BatteryService", false, lp.classLoader);
-            XposedBridge.log(TAG + "v3.0 hooked: " + bs.getName() + "（配置走 persist.m500.battfilter）");
+            XposedBridge.log(TAG + "v3.1 hooked: " + bs.getName() + "（配置走 persist.m500.battfilter）");
             probeSysfs();
 
             Class<?> hiClass = Class.forName("android.hardware.health.HealthInfo", false, lp.classLoader);
@@ -263,10 +267,14 @@ public class BattFilter implements IXposedHookLoadPackage {
         long now = System.currentTimeMillis();
 
         // ---- v3.0：满电插着就钉死 ----
-        // 电量 100%、电流≈0、VBUS 还在，就是"插着、已经充满"，不管 HAL 这一帧报 inserted 还是 not。
+        // 电量 100%、VBUS 还在，就是"插着、已经充满"，不管 HAL 这一帧报 inserted 还是 not。
         // 满电停充时充电 IC 会长时间关断，HAL 的 plugged 与 status 会反复跳；只要 VBUS 在就统一压成
         // "充满 + 插着"，界面与充电动画就完全没有变化可播。真拔线后 VBUS 掉 0，这里立刻失效。
-        if (readVbus() == 1 && getInt(hi, "batteryLevel") >= 100 && Math.abs(cur) < FULL_IDLE_UA) {
+        // v3.1：去掉"电流≈0"这半条。实测满电后充电 IC 在"停充"与"补电"之间来回，补电那一段
+        // HAL 报 CHARGING 且电流超过 100mA，原条件因此整段放行，status 在 5 与 2 之间每轮翻
+        // 40 秒上下，ROM 的初音充电动画跟着重播。电量已经 100% 时"充电中"没有信息价值，
+        // 只要充电器还在（VBUS=1）就一律按"已充满"处理；拔线 VBUS 掉 0 后立刻恢复原逻辑。
+        if (readVbus() == 1 && getInt(hi, "batteryLevel") >= 100) {
             boolean needFix = !getBool(hi, "chargerUsbOnline") || status != STATUS_FULL;
             setBool(hi, "chargerUsbOnline", true);
             setInt(hi, "batteryStatus", STATUS_FULL);
