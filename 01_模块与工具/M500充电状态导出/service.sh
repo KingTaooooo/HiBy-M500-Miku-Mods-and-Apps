@@ -30,14 +30,11 @@ vbus_refresh() {
   fi
 }
 
-refresh() {
-  v=$(cat "$TS" 2>/dev/null)
-  [ -z "$v" ] && v=$(cat "$CH" 2>/dev/null)
-  cur=$(getprop sys.m500.chg_online)
-  case "$v" in
-    1) [ "$cur" = "1" ] || setprop sys.m500.chg_online 1 ;;
-    0) [ "$cur" = "0" ] || setprop sys.m500.chg_online 0 ;;
-  esac
+# v5.7：把电池充放电状态单独成函数，供"插电每秒循环"复用。
+# 原来它只在 refresh() 里刷新，而 refresh() 只在 battery_status 事件后或 300 秒兜底时跑：
+# 开机时若 cw2015 报的不是 Charging/Full，之后又没有插拔事件，属性会一直停在 0，
+# 直到下一轮兜底（最长 5 分钟），框架侧据此误判"没在充电"。
+batt_refresh() {
   # v5.4：把电池自己的充放电状态也导出去（sys.m500.batt_charging）。
   # 充电 IC 的 online 在插入/拔出瞬间会晚落定，电池状态翻得更干脆，
   # 框架侧用它判"到底在不在充"，不必等 tcpm 落定。
@@ -51,6 +48,17 @@ refresh() {
     cb=$(getprop sys.m500.batt_charging)
     [ "$cb" = "$bc" ] || setprop sys.m500.batt_charging "$bc"
   fi
+}
+
+refresh() {
+  v=$(cat "$TS" 2>/dev/null)
+  [ -z "$v" ] && v=$(cat "$CH" 2>/dev/null)
+  cur=$(getprop sys.m500.chg_online)
+  case "$v" in
+    1) [ "$cur" = "1" ] || setprop sys.m500.chg_online 1 ;;
+    0) [ "$cur" = "0" ] || setprop sys.m500.chg_online 0 ;;
+  esac
+  batt_refresh
   # v5.5：把适配器 VBUS 电压也导出去（sys.m500.vbus，1=有 5V 供电 0=无）。
   # 满电停充时充电 IC 会关断，mp2731 的 online 与 HAL 的 plugged 会掉 0 十几秒，
   # 但适配器的 5V 一直在；真拔线 VBUS 立刻掉到 0。框架侧靠它分辨"满电停充"与"真拔线"，
@@ -99,6 +107,10 @@ done
   while true; do
     if [ "$(cat "$TS" 2>/dev/null)" = "1" ]; then
       vbus_refresh
+      # v5.7：插着电时顺手同步电池充放电状态，每秒一次。
+      # 这样"充电中/已充满 ⇄ 放电"的翻转不用等 battery_status 事件或 300 秒兜底，
+      # 属性与 cw2015/status 最多差 1 秒；空闲不插电时这段不执行，不拖累待机。
+      batt_refresh
       sleep 1
     else
       sleep 10
