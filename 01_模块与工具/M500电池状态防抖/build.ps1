@@ -8,7 +8,7 @@ $env:JAVA_HOME = "E:\Android Studio\jbr"
 $jdk = "$env:JAVA_HOME\bin"
 
 $src    = "E:\M500\01_模块与工具\M500电池状态防抖"
-$outApk = "$src\电池状态防抖v2.9.apk"
+$outApk = "$src\电池状态防抖v3.0.apk"
 $work   = Join-Path $env:TEMP ("m500bf_" + [guid]::NewGuid().ToString("N").Substring(0, 6))
 
 New-Item -ItemType Directory -Path $work | Out-Null

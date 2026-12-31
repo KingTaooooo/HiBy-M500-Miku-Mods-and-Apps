@@ -58,6 +58,10 @@ import java.util.Map;
  *     tcpm 的 sysfs），按住逻辑改由它定性：VBUS 还在说明充电器没拔，按住的窗口给到 30 秒
  *     （满电停充时 HAL 报 0 能持续十几秒）；VBUS 已经没了就是真拔线，立刻认账。
  *     属性都读不到时退回 2.5 秒兜底窗口，不冒险。
+ *   - v3.0：满电停充时 HAL 报"没插"能持续 30 秒以上（实测 12:04:13 起、12:04:59 仍在报），
+ *     v2.8 的 30 秒按住上限一到就放行，系统把它当成刚插上、动画再弹一次。现在按住上限提到
+ *     15 分钟（正常拔线 tcpm 电压百毫秒内掉 0，下一次 update 立刻放行，不影响拔线灵敏度），
+ *     并新增"满电插着就钉死"：电量 100%、电流≈0、VBUS 在时，无论 HAL 这一帧报什么都不变量。
  *   - 判据全都读不到 = 完全交回原生逻辑，不冒险。
  * 另外把"语义字段完全没变"的电池广播合并掉：HAL 电流档位每 1~2 秒抖一次，
  * 原生会为此反复发 ACTION_BATTERY_CHANGED，是系统界面反复回到电池回调的源头。
@@ -113,8 +117,12 @@ public class BattFilter implements IXposedHookLoadPackage {
             "/sys/class/power_supply/usb/voltage_now"
     };
     private static final long VBUS_MIN_UV = 4000000L;
-    /** VBUS 还在时允许按住 plugged 的时长（毫秒）：充电器没拔就不该显示"没在充电" */
-    private static final long VBUS_HOLD_MS = 30000L;
+    /** VBUS 还在时允许按住 plugged 的时长（毫秒）：充电器没拔就不该显示"没在充电"。
+     *  v3.0：满电停充时充电 IC 关断会让 HAL 报"没插"延续到 30 秒以上（实测 12:04:13 开始、
+     *  到 12:04:59 仍在报），30 秒上限一到就放行，系统把它当成刚插上、初音动画弹一次。
+     *  这里提到 15 分钟当安全上限：正常拔线时 tcpm 电压在一两百毫秒内就掉 0，
+     *  下一次 update 立刻读到 0 放行，不会把"拔了还显示充电"重新引回来。 */
+    private static final long VBUS_HOLD_MS = 900000L;
     private static volatile boolean lastPlugUsb = false;
     private static volatile long plugOffStart = 0L;
     private static volatile long fakeOnStart = 0L;
@@ -162,7 +170,7 @@ public class BattFilter implements IXposedHookLoadPackage {
         }
         try {
             Class<?> bs = Class.forName("com.android.server.BatteryService", false, lp.classLoader);
-            XposedBridge.log(TAG + "v2.9 hooked: " + bs.getName() + "（配置走 persist.m500.battfilter）");
+            XposedBridge.log(TAG + "v3.0 hooked: " + bs.getName() + "（配置走 persist.m500.battfilter）");
             probeSysfs();
 
             Class<?> hiClass = Class.forName("android.hardware.health.HealthInfo", false, lp.classLoader);
@@ -253,6 +261,23 @@ public class BattFilter implements IXposedHookLoadPackage {
         boolean battOff = (batt == 0);
         boolean curChg = cur >= CHARGE_MIN_UA;
         long now = System.currentTimeMillis();
+
+        // ---- v3.0：满电插着就钉死 ----
+        // 电量 100%、电流≈0、VBUS 还在，就是"插着、已经充满"，不管 HAL 这一帧报 inserted 还是 not。
+        // 满电停充时充电 IC 会长时间关断，HAL 的 plugged 与 status 会反复跳；只要 VBUS 在就统一压成
+        // "充满 + 插着"，界面与充电动画就完全没有变化可播。真拔线后 VBUS 掉 0，这里立刻失效。
+        if (readVbus() == 1 && getInt(hi, "batteryLevel") >= 100 && Math.abs(cur) < FULL_IDLE_UA) {
+            boolean needFix = !getBool(hi, "chargerUsbOnline") || status != STATUS_FULL;
+            setBool(hi, "chargerUsbOnline", true);
+            setInt(hi, "batteryStatus", STATUS_FULL);
+            lastPlugUsb = true;
+            plugOffStart = 0L;
+            if (needFix) {
+                nFull++;
+                logDetail("满电插着钉住（原 status=" + status + "）", hi, 1, on, STATUS_FULL, nFull);
+            }
+            return;
+        }
 
         // ---- v2.6：插电标记掉 0 去抖 ----
         // 满电插着充电器时，这台机器的充电驱动会周期性把名为 usb 的 power_supply 注销再注册，
