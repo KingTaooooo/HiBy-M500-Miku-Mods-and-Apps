@@ -5,7 +5,6 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Magisk-10_modules-39C5BB?style=flat-square&labelColor=1b1b1f" alt="Magisk 模块 10 个">
   <img src="https://img.shields.io/badge/Apps-11-39C5BB?style=flat-square&labelColor=1b1b1f" alt="自制 App 11 个">
-  <img src="https://img.shields.io/badge/Device-HiBy_M500-39C5BB?style=flat-square&labelColor=1b1b1f" alt="设备">
   <img src="https://img.shields.io/badge/Android-14-39C5BB?style=flat-square&labelColor=1b1b1f" alt="Android 14">
   <img src="https://img.shields.io/badge/Xposed-Vector_%2B_Zygisk_Next-39C5BB?style=flat-square&labelColor=1b1b1f" alt="Xposed 框架">
   <img src="https://img.shields.io/badge/License-MIT-39C5BB?style=flat-square&labelColor=1b1b1f" alt="开源许可">
