@@ -50,7 +50,7 @@
 
 ### 电脑端工具
 
-`03_自检工具/` 里是 PowerShell 写的检查脚本：模块结构自检、注入矩阵、签名一致性、全栈体检。契约文件与自检 App 共用同一份规则。
+`01_模块与工具/` 根下的 PowerShell 脚本就是电脑端工具：`模块自检.ps1`、`自检注入矩阵.ps1`、`M500签名自检.ps1`、`M500全栈自检.ps1`、`自检灵敏度验证.ps1`、`Xposed框架重启后验证.ps1`。契约文件与自检 App 共用同一份规则。
 
 ## 安装
 
@@ -59,6 +59,32 @@
 **自制 App**：直接装 APK。需要 Xposed 的那 4 个，先在 Magisk 里装 Zygisk Next 与 Vector，再在 Vector 作用域里勾选对应 App。
 
 **顺序建议**：先刷 `稳定性修复` 与 `性能调优`，再装其余模块；App 最后装，装完用 `M500 自检` 跑一遍确认全绿。
+
+## 构建
+
+App 走的是**无 Gradle 的手工构建链**，每个 App 目录里各有一个 `build.ps1`：
+
+```powershell
+pwsh -File "01_模块与工具\M500自检\build.ps1"
+```
+
+流程是 `aapt2 compile` → `aapt2 link` → `javac --release 8` → `d8` → `zipalign` → `apksigner`，产物 `App名v版本.apk` 落在同目录。
+
+需要的东西：
+
+- Android SDK：build-tools 37.0.0（`状态栏采样率` 那个用 36.0.0）、`platforms/android-34`
+- JDK 17，Android Studio 自带的 JBR 就行
+- 签名密钥 `01_模块与工具/签名密钥/` 下的 `testkey.pk8` 与 `testkey.x509.pem`（已入库）
+
+> 脚本顶部写死的是作者本机的 SDK 路径、`JAVA_HOME` 与工程路径，clone 到别处后先把这几行改成本机路径，否则第一步就报找不到 `aapt2`。
+
+Magisk 模块没有构建步骤，目录本身就是模块内容，改完重新压成 zip 就行（`module.prop` 必须在 zip 根）：
+
+```powershell
+Compress-Archive -Path "01_模块与工具\M500熄屏断网\*" -DestinationPath "熄屏断网省电v5.3.zip" -Force
+```
+
+压之前把目录里的历史 `*.zip` 先挪出去，否则会连旧包一起装进去。
 
 ## 签名
 
