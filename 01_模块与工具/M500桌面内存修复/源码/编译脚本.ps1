@@ -39,7 +39,7 @@ $z.Dispose()
 
 # 6) 对齐 + 签名
 & "$bt\zipalign.exe" -f 4 $apkRaw "$out\aligned.apk" 2>&1 | Out-String | Out-Null
-$final="E:\M500\01_模块与工具\M500桌面内存修复\桌面图片内存修复v2.2.apk"
+$final="E:\M500\01_模块与工具\M500桌面内存修复\桌面图片内存修复v2.3.apk"
 New-Item -ItemType Directory -Force (Split-Path $final) | Out-Null
 Remove-Item $final -Force -ErrorAction SilentlyContinue
 & "$bt\apksigner.bat" sign --key "E:\M500\01_模块与工具\签名密钥\testkey.pk8" --cert "E:\M500\01_模块与工具\签名密钥\testkey.x509.pem" --out $final "$out\aligned.apk" 2>&1 | Out-String | Out-Null

@@ -26,7 +26,7 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * M500 桌面内存修复 v2.1（loadDrawable 真入口拦截）
+ * M500 桌面内存修复 v2.3（loadDrawable 真入口拦截）
  *
  * 桌面上的海贝音乐小部件每次刷封面，都把一张 1000x1000 位图送进 com.android.launcher3
  * （显示区只有 136x119），旧图不回收，累积 148~296 份、592MB~1.18GB。
@@ -35,6 +35,14 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  *   Parcel 反序列化 / BitmapFactory 解码 / ImageDecoder 解码 /
  *   ImageView.setImageBitmap / setImageDrawable / setImageURI
  * 大图统一缩到 256，并把原图 recycle。
+ *
+ * 结构性事实（2027-01-01 桌面图标内存审计，契约条目，勿按旧思路改）：
+ *   本机系统**不向桌面投递 TRIM_MEMORY_UI_HIDDEN(20)**。实测把桌面置于后台 6 s 后，
+ *   launcher3 的 hasShownUi=true 而 pendingUiClean 仍为 true，即 AMS 侧 pendingUiClean
+ *   没有被消费，回调没有发出；实际回收发生在 TRIM_MEMORY_BACKGROUND(40) 或自身生命周期节点。
+ *   因此：任何「把清理挂在 L20 / UI_HIDDEN 上」的写法对桌面形同虚设，不要再按 L20 设计；
+ *   回收只能挂 L15 RUNNING_CRITICAL / L80 COMPLETE（见 trimHook），主力仍是本类自身的缩图路径。
+ *   审计与数据见 02_报告/桌面图标内存审计-2027-01-01.md 第四段 P2。
  *
  * 运行期配置：/data/local/tmp/m500lmem.cfg  verbose shrink max target
  */
@@ -102,13 +110,14 @@ public class Hook implements IXposedHookLoadPackage {
             return;
         }
         if (!"com.android.launcher3".equals(lp.packageName)) return;
-        XposedBridge.log("[M500LMem] v2.2 启动 verbose=" + VERBOSE + " shrink=" + SHRINK
+        XposedBridge.log("[M500LMem] v2.3 启动 verbose=" + VERBOSE + " shrink=" + SHRINK
                 + " max=" + BIG + " target=" + TARGET + " frame=" + FRAME_TARGET + " pid=" + android.os.Process.myPid());
 
         // G) 内存紧张时放掉帧缓存（v2.2）：帧图是强引用池，进过一次生日动画就一直挂在桌面进程里。
         //    系统发 RUNNING_CRITICAL(15) 或 COMPLETE(80) 时清空集合交给 GC。
-        //    不 recycle：Drawable 可能正在播，recycle 会崩。UI_HIDDEN(20) 也不清——桌面每次被
-        //    别的应用盖住都会收到它，清了就变成每次回桌面都要重解一遍动画。
+        //    不 recycle：Drawable 可能正在播，recycle 会崩。UI_HIDDEN(20) 也不清——本机实测系统
+        //    根本不向桌面发这一档（见文件头结构性事实），而且桌面每次被别的应用盖住都会收到它，
+        //    清了就变成每次回桌面都要重解一遍动画。
         try {
             XC_MethodHook trimHook = new XC_MethodHook() {
                 @Override
@@ -335,7 +344,7 @@ public class Hook implements IXposedHookLoadPackage {
                     try {
                         Object d = param.getResult();
                         gdLogs++;
-                        if (gdLogs <= 30) {
+                        if (gdLogs <= 5) {
                             String cn = (d == null) ? "null" : d.getClass().getName();
                             String nm;
                             try {
@@ -432,7 +441,7 @@ public class Hook implements IXposedHookLoadPackage {
                         if (res == null && param.thisObject instanceof Resources) res = (Resources) param.thisObject;
                         if (d instanceof android.graphics.drawable.AnimationDrawable) {
                             animLogs++;
-                            if (animLogs <= 20) {
+                            if (animLogs <= 5) {
                                 XposedBridge.log("[M500LMem] loadDrawable 得到帧动画 "
                                         + ((android.graphics.drawable.AnimationDrawable) d).getNumberOfFrames()
                                         + " 帧");
@@ -447,7 +456,7 @@ public class Hook implements IXposedHookLoadPackage {
                         try {
                             if (res != null && rid != 0) nm = res.getResourceEntryName(rid);
                         } catch (Throwable t) { }
-                        if (ldLogs <= 40) {
+                        if (ldLogs <= 5) {
                             XposedBridge.log("[M500LMem] loadDrawable #" + ldLogs + " name=" + nm
                                     + " " + b.getWidth() + "x" + b.getHeight()
                                     + " " + b.getConfig() + " big=" + isBig(b));
@@ -466,7 +475,7 @@ public class Hook implements IXposedHookLoadPackage {
                         } catch (Throwable t) { }
                         param.setResult(nb);
                         frameLogs++;
-                        if (frameLogs <= 12) {
+                        if (frameLogs <= 5) {
                             XposedBridge.log("[M500LMem] loadDrawable 帧缩放 " + nm + " "
                                     + b.getWidth() + "x" + b.getHeight() + " -> "
                                     + small.getWidth() + "x" + small.getHeight()
@@ -576,7 +585,7 @@ public class Hook implements IXposedHookLoadPackage {
                         protected void beforeHookedMethod(MethodHookParam param) {
                             try {
                                 uriLogs++;
-                                if (VERBOSE == 1 && (uriLogs <= 20 || uriLogs % 200 == 0)) {
+                                if (VERBOSE == 1 && (uriLogs <= 5 || uriLogs % 200 == 0)) {
                                     XposedBridge.log("[M500LMem] setImageURI 第" + uriLogs + "次 " + param.args[0]);
                                 }
                             } catch (Throwable t) {
@@ -598,7 +607,7 @@ public class Hook implements IXposedHookLoadPackage {
                             protected void beforeHookedMethod(MethodHookParam param) {
                                 try {
                                     rvLogs++;
-                                    if (rvLogs <= 10 || rvLogs % 200 == 0) {
+                                    if (rvLogs <= 5 || rvLogs % 200 == 0) {
                                         String s = String.valueOf(param.thisObject);
                                         if (s.length() > 700) s = s.substring(0, 700);
                                         XposedBridge.log("[M500LMem] rv#" + rvLogs + " " + s);
@@ -614,7 +623,7 @@ public class Hook implements IXposedHookLoadPackage {
                             protected void beforeHookedMethod(MethodHookParam param) {
                                 try {
                                     rvLogs++;
-                                    if (rvLogs <= 10 || rvLogs % 200 == 0) {
+                                    if (rvLogs <= 5 || rvLogs % 200 == 0) {
                                         String s = String.valueOf(param.thisObject);
                                         if (s.length() > 700) s = s.substring(0, 700);
                                         XposedBridge.log("[M500LMem] rvAsync#" + rvLogs + " " + s);
@@ -638,7 +647,7 @@ public class Hook implements IXposedHookLoadPackage {
                         protected void beforeHookedMethod(MethodHookParam param) {
                             try {
                                 rvLogs++;
-                                if (rvLogs <= 25 || rvLogs % 200 == 0) {
+                                if (rvLogs <= 5 || rvLogs % 200 == 0) {
                                     String s = String.valueOf(param.args[0]);
                                     if (s.length() > 900) s = s.substring(0, 900);
                                     XposedBridge.log("[M500LMem] host#" + rvLogs + " " + s);
@@ -668,13 +677,26 @@ public class Hook implements IXposedHookLoadPackage {
             int w = b.getWidth();
             int h = b.getHeight();
             if (w < BIG && h < BIG) return;
-            StringBuilder sb = new StringBuilder();
-            sb.append("[M500LMem] ALLOC ").append(tag).append(" ").append(w).append("x").append(h)
-              .append(" ").append(b.getConfig()).append(" bytes=").append(b.getByteCount());
+            // v2.3：只留一行摘要（原来打 10 层完整栈，110 s 内日志就到 12 KB/min，排障时纯噪音）。
+            // 仍保留首个项目内调用点，够定位到是哪个入口放进来这张大图。
             StackTraceElement[] st = new Throwable().getStackTrace();
-            int lim = Math.min(st.length, 10);
-            for (int i = 0; i < lim; i++) sb.append("\n    at ").append(st[i].toString());
-            XposedBridge.log(sb.toString());
+            String at = "";
+            for (int i = 0; i < st.length; i++) {
+                String cn = st[i].getClassName();
+                if (cn == null) continue;
+                // 跳过观察者自己与框架/Xposed 桥管道，只留真正把大图放进来的那一层。
+                // 只打 类.方法:行，不打文件名——发行包里文件名是 r8-map-id 一长串，纯噪声。
+                if (cn.startsWith("com.kingtaooooo") || cn.startsWith("de.robv")
+                        || cn.startsWith("java.") || cn.startsWith("com.android.internal.os")
+                        || cn.startsWith("android.os.") || cn.contains("XposedBridge")) {
+                    continue;
+                }
+                at = st[i].getClassName() + "." + st[i].getMethodName() + ":" + st[i].getLineNumber();
+                at = " at " + at;
+                break;
+            }
+            XposedBridge.log("[M500LMem] ALLOC " + tag + " " + w + "x" + h
+                    + " " + b.getConfig() + " bytes=" + b.getByteCount() + at);
         } catch (Throwable t) { XposedBridge.log(t); }
     }
 

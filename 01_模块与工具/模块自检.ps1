@@ -190,9 +190,55 @@ foreach ($d in $modDirs) {
     W ''
 }
 
+# ---- Xposed App 源码契约（不是 Magisk 模块，单独按源码查） ----
+# 桌面图片内存修复（com.kingtaooooo.m500lmem）的 P2/P3 契约：
+#   P2 本机系统不向桌面投递 TRIM_MEMORY_UI_HIDDEN(20)，源码必须写明这条结构性事实，
+#      且不得出现按 L20 触发的清理分支（写了也不会被调用，等于无效逻辑）。
+#   P3 日志闸首轮明细不超过 5 次；logBigStack 只打一行摘要，不打多行调用栈。
+$lmemSrc = Join-Path $Root 'M500桌面内存修复\源码\app\com\kingtaooooo\m500lmem\Hook.java'
+W "--- 桌面图片内存修复源码契约 ---"
+if (-not (Test-Path -LiteralPath $lmemSrc)) {
+    W "   [提示] 未找到 $lmemSrc，跳过"
+    $notes++
+} else {
+    $lines = Get-Content -LiteralPath $lmemSrc -Encoding UTF8
+    $code = @()
+    $inBlock = $false
+    foreach ($line in $lines) {
+        $t = $line.Trim()
+        if ($inBlock) { if ($t -like '*/*') { $inBlock = $false }; continue }
+        if ($t.StartsWith('/*')) { if ($t -notlike '*/*') { $inBlock = $true }; continue }
+        if ($t.StartsWith('//') -or $t.StartsWith('*')) { continue }
+        $code += ($line -replace '//.*$', '')
+    }
+    $allText = $lines -join "`n"
+    $codeText = $code -join "`n"
+
+    if ($allText -notmatch 'pendingUiClean') {
+        W "   [问题] P2 契约缺失：源码没写明「系统不投递 TRIM_MEMORY_UI_HIDDEN、pendingUiClean 不被消费」"
+        $problems++
+    } else { W "   [通过] P2 结构性事实已在源码注释写明" }
+
+    if ($codeText -match 'TRIM_MEMORY_UI_HIDDEN|==\s*20\b') {
+        W "   [问题] P2 契约违规：代码里出现按 UI_HIDDEN(20) 触发的清理分支"
+        $problems++
+    } else { W "   [通过] 没有按 L20 触发的清理分支" }
+
+    $loose = [regex]::Matches($codeText, 'Logs\s*<=\s*(1[0-9]|[2-9][0-9])')
+    if ($loose.Count -gt 0) {
+        W "   [问题] P3 契约违规：日志闸首轮明细还有 $($loose.Count) 处超过 5 次（$((($loose | ForEach-Object Value) -join ', ')) )"
+        $problems++
+    } else { W "   [通过] 日志闸首轮明细已收紧到 5 次以内" }
+
+    if ($codeText -match '\\n\s+at\s') {
+        W "   [问题] P3 契约违规：还在拼多行调用栈（应只留一行摘要）"
+        $problems++
+    } else { W "   [通过] logBigStack 只打一行摘要" }
+}
+W ''
+
 W "=== 汇总：$problems 项需处理 / $warns 项警告 / $notes 项提示 ==="
 if ($problems -eq 0) { W "可以打包交付。" } else { W "先修上面标 [问题] 的项，再打包。" }
-
 if ($Report) {
     $rp = Join-Path $Root '自检报告.txt'
     $out -join "`r`n" | Set-Content -LiteralPath $rp -Encoding UTF8
