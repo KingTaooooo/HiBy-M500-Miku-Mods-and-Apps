@@ -4,6 +4,7 @@ LOG=/data/local/tmp/idle_test.log
 TS=/sys/class/power_supply/tcpm-source-psy-7-0022/online
 
 snap() {
+  # shellcheck disable=SC2129 # 诊断脚本逐行追加，方便人直接看
   echo "== $1 $(date '+%m-%d %H:%M:%S')" >> $LOG
   echo "online=$(cat $TS 2>/dev/null)" >> $LOG
   echo "cap=$(cat /sys/class/power_supply/cw2015/capacity 2>/dev/null)" >> $LOG
@@ -16,6 +17,7 @@ snap() {
 last=$(cat $TS 2>/dev/null)
 snap "START(last=$last)"
 
+# shellcheck disable=SC2034 # 只判断有没有事件，不读内容
 logcat -b events -s battery_status 2>/dev/null | while read -r line; do
   sleep 0.3
   on=$(cat $TS 2>/dev/null)

@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# M500 熄屏断网省电 v5.3
+# M500 熄屏断网省电 v5.4
 # 作者：KingTaooooo
 #
 # 为什么做：M500 熄屏待机时 WiFi 与移动数据全程在线，实测一夜掉电 2.8%/小时
@@ -111,6 +111,7 @@ load_config() {
     EVENT_MODE=1                # v5.0：1 = 用 logcat screen_toggled 事件驱动（睡到有事才醒）；0 = 回退 v4.7 的 2 秒读背光轮询
     AWAKE_POLL=60               # 亮屏态的对账间隔（秒）。亮着屏本来就在耗电，这里只防事件丢失，不必更密
     IDLE_POLL=10                # 熄屏断网态的探测间隔（秒）：断网后起播没有可监听的系统事件，只能靠这一档
+    # shellcheck disable=SC1091 # 配置在模块目录下，路径运行时拼出，故意动态 source
     [ -f "$MODDIR/config" ] && . "$MODDIR/config"
     # 事件通道没起来（EV_ON=0，例如 logcat 不可用）就退回 2 秒轮询，保证功能不残
     if [ "$EV_ON" != "1" ]; then
@@ -374,11 +375,11 @@ port_busy() {
     est=$(
         for f in /proc/net/tcp /proc/net/tcp6; do
             [ -r "$f" ] && awk 'NR>1 && $4=="01"{print $2}' "$f" 2>/dev/null
-        done | tr 'A-Z' 'a-z'
+        done | tr '[:upper:]' '[:lower:]'
     )
     [ -z "$est" ] && return 1
     for p in $KEEP_PORTS; do
-        pl=$(echo "$p" | tr 'A-Z' 'a-z')
+        pl=$(echo "$p" | tr '[:upper:]' '[:lower:]')
         echo "$est" | grep -q ":$pl\$" && return 0
     done
     return 1
@@ -462,6 +463,7 @@ refresh_probe() {
     [ "$_gap" -le 0 ] && _gap=1
     _cur=$(net_bytes)
     if [ -n "$_cur" ] && [ -n "$last_bytes" ] && [ "$_cur" -ge "$last_bytes" ] 2>/dev/null; then
+        # shellcheck disable=SC2017 # 分步整数是故意的：先 /1024 去掉字节尾数，再 *60/_gap 得 KB/min
         _kb=$(( (_cur - last_bytes) / 1024 * 60 / _gap ))
         [ "$_kb" -ge "$NET_BUSY_KB" ] 2>/dev/null && last_net_active=$_pn
     fi
@@ -516,8 +518,9 @@ cut_net() {
         #   保证卡内键不会残留 0。
         settings list global 2>/dev/null | awk -F= '/^mobile_data[0-9]+=/{print $1}' > "$SAVEDSUB.keys"
         : > "$SAVEDSUB"
+        # shellcheck disable=SC2013 # keys 文件每行一个不含空格的键名，按词分割正是想要的
         for k in $(cat "$SAVEDSUB.keys" 2>/dev/null); do
-            echo "$k=$(settings get global $k)" >> "$SAVEDSUB"
+            echo "$k=$(settings get global "$k")" >> "$SAVEDSUB"
             settings put global "$k" 0 2>/dev/null
         done
         settings put global mobile_data 0 2>/dev/null
@@ -641,7 +644,7 @@ ev_cleanup
 ev_start
 load_config
 
-log "启动 v5.3（事件驱动：熄屏 ${DELAY}s 断网 / 亮屏即恢复 / 断网起播 ${IDLE_POLL}s 内要回网络 / 播放·通话·遥控·共享·活跃传输·充电·热点 全不停）事件通道=$([ "$EV_ON" = "1" ] && echo 开 || echo 关)"
+log "启动 v5.4（事件驱动：熄屏 ${DELAY}s 断网 / 亮屏即恢复 / 断网起播 ${IDLE_POLL}s 内要回网络 / 播放·通话·遥控·共享·活跃传输·充电·热点 全不停）事件通道=$([ "$EV_ON" = "1" ] && echo 开 || echo 关)"
 
 # ---------- 主循环：睡到被事件打断或到点对账，状态切换就地处理 ----------
 off_ts=0

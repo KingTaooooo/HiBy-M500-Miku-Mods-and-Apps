@@ -15,6 +15,7 @@
 LOG=/data/local/tmp/m500stab.log
 CFG=/data/local/tmp/m500stab.cfg
 STATE=/data/local/tmp/m500stab.state
+# selfcheck-allow: 读的是 powerkeeper 模块的配置，跨模块路径用不了 MODDIR
 PK_CONF=/data/adb/modules/m500_powerkeeper/pk.conf
 
 log() {
@@ -28,7 +29,8 @@ if [ ! -f "$CFG" ]; then
 fi
 
 # 读取开关（文件里是 KEY=VALUE 形式）
-[ -f "$CFG" ] && . "$CFG" 2>/dev/null
+  # shellcheck disable=SC1090 # 开关文件路径运行时确定，故意动态 source
+  [ -f "$CFG" ] && . "$CFG" 2>/dev/null
 
 # 对方白名单（powerkeeper 里永不处理的应用）：本脚本不再对其下手，避免两个模块互拆
 WL=""

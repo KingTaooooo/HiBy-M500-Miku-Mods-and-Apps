@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# M500 高清通道自动守卫 v3.2（插拔瞬间就掐流/切换，出声紧跟提示音）
+# M500 高清通道自动守卫 v3.3（插拔瞬间就掐流/切换，出声紧跟提示音）
 # 作者：KingTaooooo
 # v3.2 只修「暂停中拔耳机把播放自己带起来」：
 #   根因是判定与续播都只看「有没有 started 的流」。HiBy 播放器暂停后仍会保留
@@ -78,6 +78,7 @@ clean_others() {
         kill -9 "$pid" 2>/dev/null && killed="$killed $pid"
     done
     # 兜底：以相对路径（cwd=模块目录）启动的老实例，ps 的 ARGS 里没有绝对路径
+    # shellcheck disable=SC2010 # /proc/<pid>/cwd 的链接目标只能从 ls -l 的文本里取，名字是纯数字，没有特殊字符
     rel=$(ls -l /proc/[0-9]*/cwd 2>/dev/null | grep -F "-> $MODDIR" \
         | sed -n 's#^.*/proc/\([0-9][0-9]*\)/cwd.*#\1#p')
     for pid in $rel; do
@@ -88,7 +89,7 @@ clean_others() {
             *service.sh*) kill -9 "$pid" 2>/dev/null && killed="$killed $pid" ;;
         esac
     done
-    [ -n "$killed" ] && log "v3.2 接管：清理同模块旧实例$killed"
+    [ -n "$killed" ] && log "v3.3 接管：清理同模块旧实例$killed"
     [ -n "$killed" ] && sleep 0.3
     return 0
 }
@@ -132,7 +133,7 @@ wait_ready() {
     while [ "$n" -lt "$READY_TRIES" ]; do
         raw=$(timeout 5 settings get global direct_support_app_list 2>/dev/null)
         case "$raw" in
-            ''|null|'null') ;;
+            ''|null) ;;
             *) READY_WAITED=$((n * READY_STEP)); return 0 ;;
         esac
         n=$((n + 1))
@@ -397,9 +398,9 @@ handle_switch() {
 
 prev=$(cat "$H2W" 2>/dev/null)
 if [ -f "$MODE_A_FLAG" ]; then
-    log "守护启动 v3.2（插拔瞬间掐流，插耳机出声紧跟提示音），h2w=$prev，模式A（扬声器允许直通，只在没声时救）"
+    log "守护启动 v3.3（插拔瞬间掐流，插耳机出声紧跟提示音），h2w=$prev，模式A（扬声器允许直通，只在没声时救）"
 else
-    log "守护启动 v3.2（插拔瞬间掐流，插耳机出声紧跟提示音），h2w=$prev，模式B（扬声器一律混音，耳机一律直通）"
+    log "守护启动 v3.3（插拔瞬间掐流，插耳机出声紧跟提示音），h2w=$prev，模式B（扬声器一律混音，耳机一律直通）"
 fi
 
 if wait_ready; then
@@ -417,7 +418,7 @@ log "已获授高清通道的 App（来源 $HIRES_SRC，$(printf '%s\n' "$HIRES_
 JACK_DEV=$(getevent -pl 2>/dev/null | awk '/^add device/ {dev=$NF} /SW_HEADPHONE_INSERT/ {print dev; exit}')
 [ -z "$JACK_DEV" ] && JACK_DEV=/dev/input/event4
 
-log "v3.2 事件驱动（Telecom 耳机日志触发），不再轮询，h2w=$prev"
+log "v3.3 事件驱动（Telecom 耳机日志触发），不再轮询，h2w=$prev"
 
 while true; do
     logcat -b system -s Telecom 2>/dev/null | while read -r line; do

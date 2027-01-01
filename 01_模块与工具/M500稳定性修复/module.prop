@@ -1,6 +1,6 @@
 id=m500_stability_fix
 name=M500 稳定性修复
-version=v1.2
-versionCode=3
+version=v1.3
+versionCode=4
 author=KingTaooooo
-description=止住系统更新应用在开机未解锁窗口的反复崩溃；压制抖音账号同步服务的后台执行超时（该项默认关 anr=0：抖音在 m500_powerkeeper 保活白名单里，两者互斥，见模块内 说明.txt）；相机服务异常时自动拉起。v1.2：写出状态文件 /data/local/tmp/m500stab.state（boot_ok、每项开关与其读回判定、相机 provider 最终状态、更新时间），自检从「文件在不在」升级为真正对账行为；并与 m500_powerkeeper 的 pk.conf 白名单做冲突检测——同一个包若在对方白名单里，这里不再设后台限制，否则两个模块一个设 ignore、一个自愈回 allow，互相拆台且各说各话。v1.1：所有处置改为设完读回再写日志（legacy RUN_IN_BACKGROUND 对 targetSdk>=28 无效，抖音改用 RUN_ANY_IN_BACKGROUND）。可在 /data/local/tmp/m500stab.cfg 逐项开关，删除模块后自动还原。
+description=止住系统更新应用在开机未解锁窗口的反复崩溃；压制抖音账号同步服务的后台执行超时（该项默认关 anr=0：抖音在 m500_powerkeeper 保活白名单里，两者互斥，见模块内 说明.txt）；相机服务异常时自动拉起。v1.2：写出状态文件 /data/local/tmp/m500stab.state（boot_ok、每项开关与其读回判定、相机 provider 最终状态、更新时间），自检从「文件在不在」升级为真正对账行为；并与 m500_powerkeeper 的 pk.conf 白名单做冲突检测——同一个包若在对方白名单里，这里不再设后台限制，否则两个模块一个设 ignore、一个自愈回 allow，互相拆台且各说各话。v1.1：所有处置改为设完读回再写日志（legacy RUN_IN_BACKGROUND 对 targetSdk>=28 无效，抖音改用 RUN_ANY_IN_BACKGROUND）。可在 /data/local/tmp/m500stab.cfg 逐项开关，删除模块后自动还原。v1.3：开关 source 加 SC1090 豁免；跨模块读 pk.conf 标 selfcheck-allow。

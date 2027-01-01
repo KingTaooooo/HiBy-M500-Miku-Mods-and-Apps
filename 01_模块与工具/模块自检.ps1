@@ -109,10 +109,15 @@ foreach ($d in $modDirs) {
     foreach ($f in $rootScripts) {
         if ($f.Extension -ne '.sh') { continue }
         $ln = 0
+        $prev = ''
         Get-Content -LiteralPath $f.FullName -Encoding UTF8 | ForEach-Object {
             $ln++
             $line = $_
+            $skip = ($prev -match 'selfcheck-allow')
+            $prev = $line
+            if ($skip) { return }
             if ($line -match '^\s*#') { return }
+            if ($line -match '\|\|\s*MODDIR\s*=\s*/data/adb/modules/') { return }   # 官方 MODDIR=${0%/*} 之后的兜底保险
             if ($line -match '/data/adb/modules/') { $hard += "$($f.Name):$ln" }
         }
     }

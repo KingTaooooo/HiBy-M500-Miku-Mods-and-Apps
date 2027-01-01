@@ -79,6 +79,7 @@ refresh
 #   避免重连时把缓冲区里的历史插拔当成本次事件重放。
 (
   while true; do
+    # shellcheck disable=SC2034 # 只判断有没有事件，不读内容
     logcat -b events -s battery_status -T 1 2>/dev/null | while read -r line; do
       prev=$(getprop sys.m500.chg_online)
       for d in 0.05 0.15 0.4 1.2 3; do

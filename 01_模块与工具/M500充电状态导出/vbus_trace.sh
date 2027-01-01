@@ -19,6 +19,7 @@ snap() {
 }
 
 snap
+# shellcheck disable=SC2034 # 只判断有没有事件，不读内容
 logcat -b events -s battery_status 2>/dev/null | while read -r line; do
   sleep 0.3
   snap

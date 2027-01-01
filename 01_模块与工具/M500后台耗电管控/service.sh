@@ -67,6 +67,7 @@ WHITELIST="com.hiby.music com.netease.cloudmusic com.apple.android.music com.ten
 # 1=正在播放的包一律跳过（替代把视频类写进白名单）
 PLAY_SKIP=1
 
+# shellcheck disable=SC1090 # 配置路径在模块目录下运行时拼出，故意动态 source
 [ -f "$CONF" ] && . "$CONF"
 
 logl() { echo "$(date "+%m-%d %H:%M:%S") $*" >> "$LOG"; }
@@ -276,6 +277,7 @@ restore_fg() {
 restore_playing() {
   [ -s "$STATE" ] || return 0
   rm -f "$PLAY_TMP"
+  # shellcheck disable=SC2013 # 包名不含空格，按词分割正是想要的
   for p in $(awk '{print $1}' "$STATE" 2>/dev/null | sort -u); do
     is_playing "$p" && restore_pkg "$p" "正在播放"
   done
