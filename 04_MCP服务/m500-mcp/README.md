@@ -11,10 +11,23 @@
 | 工具 | 参数 | 做什么 |
 | --- | --- | --- |
 | `m500_status` | 无 | 型号/Android/构建日期/槽位/电量与温度/充电状态/内存/开机时长 |
-| `m500_selfcheck` | `run`（默认 false）、`waitSeconds`（默认 45） | 读自检缓存；`run=true` 会拉起自检 Activity 并等到结果写回 |
+| `m500_selfcheck` | `run`（默认 false）、`waitSeconds`（默认 45）、`full`（默认 false） | 读自检缓存并**按 通过/注意/异常 分组列明细**；`run=true` 会拉起自检 Activity 并等到结果写回；`full=true` 附原文 |
+| `m500_contract` | `id`（可选） | 读 `/data/adb/selftest.d/*.conf`，列 12 份契约（id、中文名、kind、守护数、prop/propcheck 条数）；给 `id` 看单份原文 |
 | `m500_modules` | `onlyEnabled`（默认 false） | 14 个模块的启用状态 + `service.sh` 字节数（0 字节即「脚本被清空」静默失效） |
 | `m500_getprop` | `prefix`（默认 `sys.m500.`） | 按前缀读系统属性，用来核对契约值是否真的刷新 |
 | `m500_logcat` | `lines`（默认 200）、`grep` | 抓近期日志并按关键字过滤 |
+
+## 判定口径（重要）
+
+三处入口，**同一份真源**，不要各算一套：
+
+| 入口 | 负责什么 | 数据来源 |
+| --- | --- | --- |
+| 设备端自检 App | 17 项现场检查（root、模块进程、契约值、SELinux 节点、Xposed…） | 契约 `/data/adb/selftest.d/*.conf` → 结果写 `/data/local/tmp/.selfcheck_last.txt` |
+| 本 MCP 服务 | **只读**上面那份结果并结构化，不另做判定 | 同一份 `.selfcheck_last.txt` |
+| 电脑端全栈脚本 | 存在性、新鲜度、端口类、签名一致性 | 电脑侧扫工程与 adb |
+
+所以「设备端 17 项全绿」与「电脑端脚本另报几条」并存属正常，两边口径不同不代表故障——这一点在自检输出和 `m500_selfcheck` 的返回里都写明了，避免误判成红。
 
 ## 跑起来
 
@@ -50,13 +63,15 @@ npx @modelcontextprotocol/inspector node "E:\M500\04_MCP服务\m500-mcp\server.m
 ## 自测记录（2027-01-01，真机）
 
 ```
-已连接，工具 5 个
-m500_status    365 ms   型号 M500_MIKU_4G / Android 14 / 槽位 _a / 100% 已充满 / 可用 1552 MB / 开机 8.6 h
-m500_modules  1119 ms   14 个模块：启用 11 / 未启用 3，service.sh 个个非 0 字节
-m500_getprop   221 ms   sys.m500.batt_charging=1、chg_online=1、vbus=1
-m500_selfcheck 446 ms   上次缓存 2027-01-01 00:31:26，通过 17 / 注意 0 / 异常 0
-m500_selfcheck 13787 ms run=true 实跑一次 → 09:20:02 通过 17 / 注意 0 / 异常 0
-m500_logcat    219 ms   抓 202 行（grep 为空时全给）
+已连接，工具 6 个
+m500_status    371 ms   型号 M500_MIKU_4G / Android 14 / 槽位 _a / 100% 已充满 / 可用 1642 MB / 开机 8.7 h
+m500_modules  1033 ms   14 个模块：启用 11 / 未启用 3，service.sh 个个非 0 字节
+m500_getprop   225 ms   sys.m500.batt_charging=1、chg_online=1、vbus=1
+m500_selfcheck 410 ms   上次缓存 09:20:02，通过 17 / 注意 0 / 异常 0，逐条分组列出
+m500_selfcheck 13787 ms run=true 实跑一次 → 17/0/0（靠缓存 mtime 判断新鲜度）
+m500_contract  875 ms   12 份契约，逐份给 id/名称/kind/守护数/prop/propcheck 条数
+m500_logcat    245 ms   抓 119 行（grep 为空时全给）
+结果：成功 6 / 失败 0
 ```
 
 ## 踩过的坑（改代码前先看）

@@ -16,6 +16,7 @@ const calls = process.argv.length > 2
       { name: 'm500_modules', args: {} },
       { name: 'm500_getprop', args: {} },
       { name: 'm500_selfcheck', args: { run: false } },
+      { name: 'm500_contract', args: {} },
       { name: 'm500_logcat', args: { lines: 80, grep: 'BatteryService' } },
     ];
 

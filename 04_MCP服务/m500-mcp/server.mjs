@@ -108,10 +108,11 @@ server.registerTool(
     inputSchema: {
       run: z.boolean().optional().describe('是否重新跑一次自检（默认 false，只读上次缓存）'),
       waitSeconds: z.number().int().min(5).max(120).optional().describe('run=true 时等待结果写回的最长秒数，默认 45'),
+      full: z.boolean().optional().describe('是否附上缓存原文（默认 false，只给分类明细）'),
     },
     annotations: { readOnlyHint: false, openWorldHint: false },
   },
-  async ({ run = false, waitSeconds = 45 }) => {
+  async ({ run = false, waitSeconds = 45, full = false }) => {
     await ensureOnline();
     const mtimeOf = async () => {
       try {
@@ -133,19 +134,60 @@ server.registerTool(
     }
     const raw = await shRoot(`cat ${SELFTEST_CACHE}`);
     if (!raw.trim()) throw new Error(`没有自检结果：${SELFTEST_CACHE} 为空。传 run=true 跑一次。`);
-    const head = raw.split(/\r?\n/).slice(0, 40);
+
+    // 缓存格式：TIME=… / SUMMARY=… / 每项一行 状态|名称|说明（状态取 OK / WARN / FAIL）
+    const items = raw.split(/\r?\n/)
+      .map(l => l.match(/^(OK|WARN|FAIL|INFO)\|([^|]+)\|(.*)$/))
+      .filter(Boolean)
+      .map(m => ({ state: m[1], name: m[2].trim(), detail: m[3].trim() }));
+    const count = (s) => items.filter(i => i.state === s).length;
     const summary = raw.match(/通过\s*(\d+)[^\d]+注意\s*(\d+)[^\d]+异常\s*(\d+)/);
     const stamp = raw.match(/\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?/);
     const verdict = summary
       ? `通过 ${summary[1]} 项，注意 ${summary[2]} 项，异常 ${summary[3]} 项`
-      : '未能从缓存里解析出计数，下面给原文';
-    return text([
+      : `解析到 ${items.length} 项（OK ${count('OK')} / WARN ${count('WARN')} / FAIL ${count('FAIL')}）`;
+
+    const label = { OK: '通过', WARN: '注意', FAIL: '异常', INFO: '信息' };
+    const body = items.map(i => `[${label[i.state] || i.state}] ${i.name}｜${i.detail}`).join('\n');
+    const lines = [
       `自检时间：${stamp ? stamp[0] : '未知'}${run ? '（本次刚跑）' : '（上次缓存）'}`,
       `结论：${verdict}`,
+      `口径：本工具只读设备端自检 App 写的这一份结果（${SELFTEST_CACHE}），不另做判定；「存在性/新鲜度/端口/签名」那类由电脑端全栈脚本负责，两边计数不同不代表故障。`,
       '',
-      '原文前 40 行：',
-      head.join('\n'),
-    ].join('\n'));
+      body || '（缓存里没有逐项行）',
+    ];
+    if (full) lines.push('', '—— 缓存原文 ——', raw.trim());
+    return text(lines.join('\n'));
+  },
+);
+
+server.registerTool(
+  'm500_contract',
+  {
+    title: '自检契约清单',
+    description: '读 /data/adb/selftest.d/*.conf，列出每个模块声明的自检契约（id / 中文名 / 类型 / 守护进程数 / 属性导出与 propcheck 断言条数），传 id 可看该模块契约原文。回答「这一项到底按什么口径判通过」时用。',
+    inputSchema: {
+      id: z.string().optional().describe('只看某个模块的契约原文，如 m500_chgstate（不给则列全部）'),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  async ({ id }) => {
+    await ensureOnline();
+    if (id) {
+      const safe = String(id).replace(/[^A-Za-z0-9._-]/g, '');
+      const one = await shRoot(`cat /data/adb/selftest.d/${safe}.conf`).catch(() => '');
+      if (!one.trim()) throw new Error(`没有找到契约 /data/adb/selftest.d/${safe}.conf。先用不带 id 的调用看清单。`);
+      return text(`${safe}.conf：\n${one.trim()}`);
+    }
+    const out = await shRoot("for f in /data/adb/selftest.d/*.conf; do echo \"===$(basename $f)\"; cat \"$f\"; done", { timeout: 25000 });
+    const blocks = out.split(/===/).map(b => b.trim()).filter(Boolean);
+    const rows = blocks.map(b => {
+      const get = (k) => (b.match(new RegExp(`^${k}=(.*)$`, 'm')) || [])[1]?.trim() || '-';
+      const propcheck = (b.match(/^propcheck=/gm) || []).length;
+      const prop = (b.match(/^prop=/gm) || []).length;
+      return `${get('id')}（${get('name')}）｜kind=${get('kind')} 守护=${get('procs')}｜prop ${prop} 条 / propcheck ${propcheck} 条`;
+    });
+    return text(`契约 ${rows.length} 份：\n${rows.join('\n')}`);
   },
 );
 
