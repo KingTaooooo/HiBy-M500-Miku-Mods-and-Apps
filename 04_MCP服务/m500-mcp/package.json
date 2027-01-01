@@ -1,0 +1,19 @@
+{
+  "name": "m500-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "海贝 M500 的 MCP 服务端：设备概况、自检、模块清单、属性、日志",
+  "bin": {
+    "m500-mcp": "./server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "selftest": "node selftest.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  }
+}
