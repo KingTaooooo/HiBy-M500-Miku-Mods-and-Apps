@@ -159,6 +159,7 @@ Compress-Archive -Path "01_模块与工具\M500熄屏断网\*" -DestinationPath 
 | `02_报告/` | 各轮改造的验证截图与报告 |
 | `04_MCP服务/` | MCP 服务端（`m500-mcp`）：把设备状态、自检、模块、属性、日志给任何 MCP 客户端调用 |
 | `05_通话界面源码/` | 通话界面定制源码 |
+| `07_技能参考/` | 从厂商官方仓库挑出的 AI 技能（内存 / ANR / 权限 / 结构化调试）与生态核查结论 |
 | `版本管理/` | 存档、回退、云端同步脚本 |
 
 `03_刷机备份/`、`04_固件分析/` 与各类产物（`apk`/`zip`/工具二进制）不入库，见 `.gitignore`。
@@ -175,6 +176,19 @@ node server.mjs          # stdio 模式，交给 MCP 客户端
 ```
 
 它**不引入新的判定口径**：自检结论只读设备端自检 App 写的那一份结果，`m500_contract` 用来查「这一项按什么契约判通过」。客户端配置片段与踩坑记录见该目录 `README.md`。
+
+## 🧠 技能参考（`07_技能参考/`）
+
+排查这类问题靠的是口径，不是灵感。这里存了从厂商官方技能仓库里挑出的四份说明书，随仓库走、可复查：
+
+| 技能 | 来源 | 用在哪 |
+|---|---|---|
+| `bitmap-memory-analyzer` | `android/skills`（Google） | 位图/GPU 内存泄漏的量化与前后对比，出四段式报告（桌面图标泄漏那条就是它） |
+| `anr-audit-and-fix` | `android/skills`（Google） | ANR 风险扫描与 `traces.txt` 判读，含报告模板 |
+| `android-permissions-security` | `android/skills`（Google） | 审 `AndroidManifest`、Service/Receiver/Provider 暴露面、Binder 调用方签名与 UID 校验 |
+| `debugging-and-error-recovery` | `addyosmani/agent-skills` | 故障时的结构化取证与最小修复流程 |
+
+`07_技能参考/索引.md` 里另有一份 14 个官方技能仓库的核查结论（哪些能用在移动端、哪些是云平台专用因此不取），以及「用 GitHub API 直连拉技能」的取件方法（`raw.githubusercontent.com` 在本机不可用）。上游许可证随目录保留。
 
 ## 🌿 版本管理
 
