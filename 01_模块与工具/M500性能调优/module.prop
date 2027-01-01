@@ -1,6 +1,6 @@
 id=m500_perf_tweaks
 name=M500 性能调优 v3（调度+内存+IO）
-version=v3.2-1.41G
-versionCode=32
+version=v3.3
+versionCode=33
 author=KingTaooooo
-description=开机注入 dalvik 堆 / HWUI 缓存 / zram lz4；CPU 改 schedutil 并按需守护；eMMC 调度器改 mq-deadline、read_ahead 512，VM 回写与水位参数一并调优。v3.1：守护校验周期由 30 秒放宽到 300 秒，减少待机无谓唤醒。v3.2：apply_gov 路径变量统一加引号。不动任何分区，dm-verity 保持官方状态。
+description=开机注入 dalvik 堆 / HWUI 缓存 / zram lz4；CPU 改 schedutil 并按需守护；eMMC 调度器改 mq-deadline、read_ahead 512，VM 回写与水位参数一并调优。v3.1：守护校验周期由 30 秒放宽到 300 秒，减少待机无谓唤醒。v3.2：apply_gov 路径变量统一加引号。v3.3：版本串去掉固件后缀——参数与固件版本无关，1.50G 上 14 条契约断言实测沿用。不动任何分区，dm-verity 保持官方状态。
