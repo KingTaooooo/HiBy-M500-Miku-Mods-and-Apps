@@ -21,11 +21,11 @@ $adb = 'C:\Users\KingT\AppData\Local\Android\Sdk\platform-tools\adb.exe'; $sn = 
 2. **进程归属**：确认目标进程真的属于这个模块，而不是同名或残留。
 
    ```powershell
-   & $adb shell su -c "ps -A -o PID,ARGS | grep service.sh"
-   & $adb shell su -c "for p in <pid>; do readlink /proc/$p/cwd; cat /proc/$p/cmdline | tr -d '\0'; echo; done"
+   & $adb -s $sn shell 'su -c "ps -A -o PID,PPID,ETIME,ARGS | grep service.sh | grep -v grep"'
    ```
 
-   常驻模块必须是**恰好 1 个主进程**，且开机自起要看 `PPID=1`（`setsid` 不改 PPID，进程在也不代表开机自起）。
+   归属判据按 **cmdline 里的绝对路径**（`/data/adb/modules/<id>/service.sh`）。**不要用 `cwd` 归属**：Magisk 拉起的守护 cwd 实测全是 `/`，`readlink /proc/<pid>/cwd` 判不出模块。
+   常驻模块的判据是**主进程各 1 个、`PPID=1`**，不是条数：`ps | grep service.sh` 会数到「8 主 + 8 常驻子 shell」共 16 条，子 shell 的 cmdline 与主进程一字不差（管道 fork），只有 `PPID` 不同。`setsid` 不改 PPID，进程在也不代表开机自起。
 3. **钩子归属**（Xposed 类）：Vector 的钩子**只在新进程创建时加载**。老进程里没有钩子，不代表模块坏了。判据是日志里该 pid 有没有加载记录：
 
    ```powershell

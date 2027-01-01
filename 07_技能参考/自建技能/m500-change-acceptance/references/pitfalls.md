@@ -13,6 +13,8 @@
 | 重启冲刷 logcat 缓冲 | 按「条数增长」判断会被判成负增长 | 用时间戳窗口，别用条数差 |
 | `logcat -b events` 的 threadtime 无括号 | 正则永远不匹配 | 按实际格式取样再写正则 |
 | 版本一致性检查扫到注释 | 注释里的历史版本号造成误报 | 只看非注释行 |
+| `ps` 数进程条数当实例数 | 2027-01-01 现场：8 个守护数到 16 条 `service.sh`（8 主 `PPID=1` + 8 个常驻管道子 shell，cmdline 与主进程一模一样，`ETIME` 只比主进程少 1 秒） | 按 `PPID=1` 或 pid 文件判主进程；子 shell 是管道 fork 的正常产物，不是第二实例 |
+| `readlink /proc/<pid>/cwd` 当归属判据 | Magisk 拉起的守护 cwd 实测全是 `/`，判不出属于哪个模块 | 归属按 cmdline 里的 `/data/adb/modules/<id>/service.sh` 绝对路径 |
 
 ## 静默失效（模块在、进程在、行为没有）
 
