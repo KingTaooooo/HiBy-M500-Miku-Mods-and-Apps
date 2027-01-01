@@ -15,6 +15,9 @@
 | 版本一致性检查扫到注释 | 注释里的历史版本号造成误报 | 只看非注释行 |
 | `ps` 数进程条数当实例数 | 2027-01-01 现场：8 个守护数到 16 条 `service.sh`（8 主 `PPID=1` + 8 个常驻管道子 shell，cmdline 与主进程一模一样，`ETIME` 只比主进程少 1 秒） | 按 `PPID=1` 或 pid 文件判主进程；子 shell 是管道 fork 的正常产物，不是第二实例 |
 | `readlink /proc/<pid>/cwd` 当归属判据 | Magisk 拉起的守护 cwd 实测全是 `/`，判不出属于哪个模块 | 归属按 cmdline 里的 `/data/adb/modules/<id>/service.sh` 绝对路径 |
+| 版本一致性检查漏掉脚本里的日志版本串 | `模块自检.ps1` 的非注释行扫描会把 `log "守护启动 v3.2…"` 这类日志串算进来；只改 `module.prop` 会立刻报 2 项 `[问题]` | 升版时把 `module.prop` 之外的日志版本串一并改（`log "vX.Y …"` 与文件头注释），改完再跑自检到 0/0/0 |
+| 设备侧自检找不到入口 | `/data/local/tmp` 里没有自检脚本，`sh /data/adb/modules/m500_selfcheck/service.sh` 静默失败，`.selfcheck_last.txt` 还是上一轮旧数据（TIME 没更新） | 触发方式只有 `am start -n com.kingtaooooo.m500.selfcheck/.SelfCheckActivity`，等 ~25s 后核对 `TIME=` 是新时间才算跑过；跑完 `am force-stop` 回读前台回到 launcher |
+| `stability_fix` 没有守护进程被误判缺进程 | 它是**一次性脚本**（等 `boot_completed` → 应用修复 → 退出），守护清单里永远只有 8 条 | 它的活性看 `/data/local/tmp/m500stab.log` 的启动时间戳与 `m500stab.state`，不看 `PPID=1` |
 
 ## 静默失效（模块在、进程在、行为没有）
 
